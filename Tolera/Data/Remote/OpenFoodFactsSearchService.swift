@@ -22,7 +22,7 @@ final class OpenFoodFactsSearchService {
         components?.queryItems = [
             URLQueryItem(
                 name: "q",
-                value: "countries_tags:\"en:turkey\" AND categories_tags:\"\(category)\" AND states_tags:\"en:ingredients-completed\""
+                value: "countries:\"en:turkey\" AND categories:\"\(category)\" AND states:\"en:ingredients-completed\""
             ),
             URLQueryItem(name: "page_size", value: String(pageSize)),
             URLQueryItem(name: "sort_by", value: "popularity_key"),
