@@ -114,15 +114,19 @@ struct HistoryViewModelTests {
 
     @Test("Farklı günlerden 3 kayıt doğru gruplanır ve sıralanır: en yeni gün ve en yeni kayıt önce")
     func groupsAndOrdersAcrossDays() {
+        // Saatler `today`'in kendisine değil, o günün başlangıcına (startOfDay) sabit bir
+        // saat eklenerek türetiliyor — böylece `today`'in gerçek saati gece yarısına ne
+        // kadar yakın olursa olsun (ör. 00:27), "bugünün 1 saat öncesi" komşu güne taşmaz.
         let calendar = Calendar.current
         let today = Date()
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        let twoDaysAgo = calendar.date(byAdding: .day, value: -2, to: today)!
+        let startOfToday = calendar.startOfDay(for: today)
+        let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday)!
+        let startOfTwoDaysAgo = calendar.date(byAdding: .day, value: -2, to: startOfToday)!
 
-        let todayEarlier = makeEntry(productName: "Bugün Erken", snapshotStatus: .safe, scannedAt: today.addingTimeInterval(-3600))
-        let todayLater = makeEntry(productName: "Bugün Son", snapshotStatus: .safe, scannedAt: today)
-        let yesterdayEntry = makeEntry(productName: "Dün", snapshotStatus: .safe, scannedAt: yesterday)
-        let oldEntry = makeEntry(productName: "İki Gün Önce", snapshotStatus: .safe, scannedAt: twoDaysAgo)
+        let todayEarlier = makeEntry(productName: "Bugün Erken", snapshotStatus: .safe, scannedAt: calendar.date(byAdding: .hour, value: 10, to: startOfToday)!)
+        let todayLater = makeEntry(productName: "Bugün Son", snapshotStatus: .safe, scannedAt: calendar.date(byAdding: .hour, value: 11, to: startOfToday)!)
+        let yesterdayEntry = makeEntry(productName: "Dün", snapshotStatus: .safe, scannedAt: calendar.date(byAdding: .hour, value: 10, to: startOfYesterday)!)
+        let oldEntry = makeEntry(productName: "İki Gün Önce", snapshotStatus: .safe, scannedAt: calendar.date(byAdding: .hour, value: 10, to: startOfTwoDaysAgo)!)
 
         let repository = MockScanHistoryRepository(entries: [oldEntry, yesterdayEntry, todayEarlier, todayLater])
         let viewModel = HistoryViewModel(scanHistoryRepository: repository, profileRepository: MockUserProfileRepository())
