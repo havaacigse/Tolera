@@ -23,6 +23,13 @@ enum AllergenKeywords {
     /// Bu yüzden genel aramadan önce ayrıca aranıp metinden çıkarılır.
     static let pistachioPhrases = ["antep fıstığı", "antep fıstıklı", "antep fıstık"]
 
+    /// SADECE kabuklu deniz ürünü (.crustaceans) taramasında metinden silinen ifadeler.
+    /// "sert kabuklular" sert kabuklu yemiştir, ama "kabuklular" (kabuklu deniz ürünü)
+    /// anahtar kelimesi kelime başı eşleşmesiyle bu ifadenin içinde de eşleşirdi.
+    /// Genel `exceptions` listesine konamaz: o liste ifadeyi TÜM alerjenler için siler,
+    /// sert kabuklu yemiş uyarısı da kaybolurdu. Tek başına "kabuklular" etkilenmez.
+    static let crustaceanOnlyExceptions = ["sert kabuklu"]
+
     /// Bitkisel sütler dairy değildir: "X sütü"/"X milk" kalıbında sadece süt kısmı
     /// silinir, X (badem, soya, hindistan cevizi vb.) kalır ki kendi alerjeni olarak
     /// (ör. badem → sert kabuklu yemiş) doğru yakalansın.
@@ -62,16 +69,21 @@ enum AllergenKeywords {
             // "balık" kelime başı eşleşmesiyle arandığından "alabalık" gibi "balık"ın
             // ORTADA geçtiği birleşik isimler bununla yakalanamaz; ayrıca eklenir.
             "alabalık", "sardalya", "uskumru", "levrek", "çipura", "palamut",
-            "salmon", "tuna", "anchovy", "cod"
+            "salmon", "tuna", "anchovy", "cod",
+            // Ton balığının Türkçe adı; OFF verisinde sözlüğün kaçırdığı bulundu.
+            "orkinos"
         ],
-        .crustaceans: ["karides", "yengeç", "yengec", "ıstakoz", "kerevit", "shrimp", "crab"],
+        // "kabuklular": etiketlerde kabuklu deniz ürünleri için kısa ad. "sert kabuklular"
+        // içindeki eşleşmesi `crustaceanOnlyExceptions` ile engellenir.
+        .crustaceans: ["karides", "yengeç", "yengec", "ıstakoz", "kerevit", "shrimp", "crab", "kabuklular"],
         .molluscs: ["midye", "kalamar", "ahtapot", "ahtapod", "istiridye", "mussel", "squid"],
         .peanuts: ["yer fıstığı", "yerfıstığı", "fıstık", "peanut"],
         .nuts: [
             "fındık", "fındığ", "badem", "ceviz", "kaju", "pikan", "makadamya",
             "hazelnut", "almond", "walnut", "cashew", "pistachio", "pecan", "macadamia",
             // Yaygın etiket ifadeleri: hepsi sert kabuklu yemiş kategorisine girer.
-            "sert kabuklu meyve", "sert kabuklu yemiş", "kabuklu yemiş",
+            // "sert kabuklu" tek başına da eklendi ki "sert kabuklular" gibi kısa hâller de yakalansın.
+            "sert kabuklu meyve", "sert kabuklu yemiş", "kabuklu yemiş", "sert kabuklu",
             "brazil nut", "pralin", "marzipan"
         ],
         .soybeans: ["soya", "soy"],

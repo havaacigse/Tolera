@@ -414,7 +414,16 @@ struct IngredientAllergenDetector {
             return true
         }
         guard let keywords = AllergenKeywords.keywordsByAllergen[allergen] else { return false }
-        return keywords.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: text) }
+        let searchText = searchText(for: allergen, in: text)
+        return keywords.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: searchText) }
+    }
+
+    /// Bir alerjen için taranacak metin: kabuklu deniz ürünü için `crustaceanOnlyExceptions`
+    /// ("sert kabuklu") silinir ki "sert kabuklular" içindeki "kabuklular" eşleşmesin.
+    /// Diğer alerjenler metni olduğu gibi görür (ör. sert kabuklu yemiş "sert kabuklu"yu yakalar).
+    private func searchText(for allergen: Allergen, in text: String) -> String {
+        guard allergen == .crustaceans else { return text }
+        return AllergenKeywords.crustaceanOnlyExceptions.reduce(text) { $0.replacingOccurrences(of: $1, with: " ") }
     }
 
     /// Ham anahtar kelime araması: önce Antep fıstığı özel durumu (nuts, bare "fıstık"
@@ -430,8 +439,11 @@ struct IngredientAllergenDetector {
             normalized = normalized.replacingOccurrences(of: phrase, with: " ")
         }
 
-        for (allergen, keywords) in AllergenKeywords.keywordsByAllergen where keywords.contains(where: { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalized) }) {
-            found.insert(allergen)
+        for (allergen, keywords) in AllergenKeywords.keywordsByAllergen {
+            let searchText = searchText(for: allergen, in: normalized)
+            if keywords.contains(where: { TurkishWordMatcher.matchesWordStart(keyword: $0, in: searchText) }) {
+                found.insert(allergen)
+            }
         }
 
         return found

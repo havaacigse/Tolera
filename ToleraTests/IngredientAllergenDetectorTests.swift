@@ -684,4 +684,42 @@ struct IngredientAllergenDetectorTests {
         #expect(result.contains.contains(.milk))
         #expect(!result.mayContain.contains(.milk))
     }
+
+    // MARK: - Balık / kabuklu deniz ürünü / sert kabuklu yemiş ayrımı
+    // OFF verisiyle yapılan karşılaştırmada (tolera-ml/baseline.py) sözlüğün kaçırdığı
+    // "orkinos" ve "kabuklular" terimleri bulundu. "kabuklu" kökü hem kabuklu deniz
+    // ürünlerinde hem sert kabuklu yemişlerde geçtiği için iki alerjenin birbirine
+    // karışmadığı da burada sabitlenir.
+
+    @Test("\"orkinos\" (ton balığı) balık alerjeni olarak yakalanır")
+    func orkinosDetectsFish() {
+        let result = detector.detect(in: "orkinos, ayçiçek yağı, tuz")
+        #expect(result.contains == [.fish])
+        #expect(result.mayContain.isEmpty)
+    }
+
+    @Test("\"kabuklular\" kabuklu deniz ürünü alerjeni olarak yakalanır")
+    func kabuklularDetectsCrustaceans() {
+        let result = detector.detect(in: "surimi, pirinç, kabuklular, tuz")
+        #expect(result.contains.contains(.crustaceans))
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    @Test("\"kabuklu yemiş içerir\" sert kabuklu yemiştir, kabuklu deniz ürünü sayılmaz")
+    func kabukluYemisIsNutsNotCrustaceans() {
+        let result = detector.detect(in: "kabuklu yemiş içerir")
+        #expect(result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"sert kabuklular içerebilir\" → mayContain [nuts], kabuklu deniz ürünü sayılmaz")
+    func sertKabuklularIsTraceNutsNotCrustaceans() {
+        let result = detector.detect(in: "sert kabuklular içerebilir")
+        #expect(result.mayContain.contains(.nuts))
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
 }
