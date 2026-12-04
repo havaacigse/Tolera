@@ -45,17 +45,19 @@ struct ToleraApp: App {
 
     var body: some Scene {
         WindowGroup {
+            let searchViewModel = SearchViewModel(
+                productRepository: productRepository,
+                profileRepository: profileRepository,
+                checkProductUseCase: checkProductUseCase,
+                findAlternativesUseCase: findAlternativesUseCase,
+                textRecognitionService: textRecognitionService,
+                savedIngredientsTextRepository: savedIngredientsTextRepository,
+                scanHistoryRepository: scanHistoryRepository
+            )
+
             RootView(
                 rootViewModel: RootViewModel(repository: profileRepository),
-                searchViewModel: SearchViewModel(
-                    productRepository: productRepository,
-                    profileRepository: profileRepository,
-                    checkProductUseCase: checkProductUseCase,
-                    findAlternativesUseCase: findAlternativesUseCase,
-                    textRecognitionService: textRecognitionService,
-                    savedIngredientsTextRepository: savedIngredientsTextRepository,
-                    scanHistoryRepository: scanHistoryRepository
-                ),
+                searchViewModel: searchViewModel,
                 historyViewModel: HistoryViewModel(
                     scanHistoryRepository: scanHistoryRepository,
                     profileRepository: profileRepository
@@ -66,7 +68,10 @@ struct ToleraApp: App {
                         savedIngredientsTextRepository: savedIngredientsTextRepository,
                         scanHistoryRepository: scanHistoryRepository,
                         userProfileRepository: profileRepository
-                    )
+                    ),
+                    onProfileChanged: {
+                        searchViewModel.clearStaleResultsAfterProfileChange()
+                    }
                 )
             )
         }

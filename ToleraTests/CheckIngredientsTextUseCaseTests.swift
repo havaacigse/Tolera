@@ -196,4 +196,40 @@ struct CheckIngredientsTextUseCaseTests {
         #expect(result.matchedAllergens.contains(.gluten))
         #expect(!result.matchedTraces.contains(.gluten))
     }
+
+    // MARK: - İngilizce metinde hiçbir alerjen eşleşmezse de sonuç "safe" olamaz
+
+    /// Gerçek cihaz hatası: İngilizce içindekiler fotoğrafı, metinde kullanıcının
+    /// alerjenlerinden hiçbiri (İngilizce anahtar kelime listesinde) geçmiyor diye "safe"
+    /// dönüyordu. Temkinli ilkeye göre yabancı/anlaşılamayan dilde metin (Türkçe
+    /// sayılmıyorsa) en fazla "belirsiz" (unknown) olabilir, "safe" olamaz.
+    @Test func ingilizceMetindeHicAlerjenEslesmezseSafeDegilUnknownDoner() {
+        let useCase = CheckIngredientsTextUseCase()
+        let result = useCase.execute(
+            rawText: "sugar, palm oil, cocoa, emulsifier",
+            userAllergens: [.milk, .gluten],
+            customTerms: [],
+            headingFound: true
+        )
+
+        #expect(result.status != .safe)
+        #expect(result.status == .unknown)
+    }
+
+    /// Güvenlik testi: yukarıdaki kuralın tersi etkisi olmamalı — İngilizce metinde
+    /// kullanıcının alerjenleri gerçekten geçiyorsa bu her zaman yakalanmaya devam etmeli
+    /// (alerjen araması dil kontrolünden önce çalışır, bkz. CLAUDE.md).
+    @Test func ingilizceMetindeSutVeGlutenGecerseUnsafeKalmayaDevamEder() {
+        let useCase = CheckIngredientsTextUseCase()
+        let result = useCase.execute(
+            rawText: "sugar, whole milk powder, wheat flour",
+            userAllergens: [.milk, .gluten],
+            customTerms: [],
+            headingFound: true
+        )
+
+        #expect(result.status == .unsafe)
+        #expect(result.matchedAllergens.contains(.milk))
+        #expect(result.matchedAllergens.contains(.gluten))
+    }
 }

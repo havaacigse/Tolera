@@ -166,7 +166,7 @@ struct IngredientAllergenDetector {
         recognizer.processString(trimmed)
         guard let language = recognizer.dominantLanguage else { return true }
 
-        return language == .turkish || language == .english
+        return language == .turkish
     }
 
     /// Metinde Kiril/Arapça/İbranice/Yunanca/CJK/Hangul aralığında bir karakter var mı
@@ -428,6 +428,10 @@ struct IngredientAllergenDetector {
 
     /// Ham anahtar kelime araması: önce Antep fıstığı özel durumu (nuts, bare "fıstık"
     /// ile çakışmasın diye önce ayıklanıp silinir), sonra sözlükteki tüm anahtar kelimeler.
+    /// Silme, eşleşmeyle aynı kuralı kullanır (`removingWordStartMatches`) ki "antep fistik" gibi
+    /// Türkçe karaktersiz yazımlar da silinsin ve "fıstık" (yer fıstığı) olarak yeniden yakalanmasın.
+    /// Silinmiş (katlanmış) metin sadece bu fonksiyon içindeki anahtar kelime aramasında kullanılır;
+    /// dışarıya yalnızca bulunan alerjen kümesi döner.
     private func findAllergens(in text: String) -> Set<Allergen> {
         var normalized = text
         var found: Set<Allergen> = []
@@ -436,7 +440,7 @@ struct IngredientAllergenDetector {
             found.insert(.nuts)
         }
         for phrase in AllergenKeywords.pistachioPhrases {
-            normalized = normalized.replacingOccurrences(of: phrase, with: " ")
+            normalized = TurkishWordMatcher.removingWordStartMatches(of: phrase, in: normalized)
         }
 
         for (allergen, keywords) in AllergenKeywords.keywordsByAllergen {

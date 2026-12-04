@@ -116,6 +116,27 @@ struct IngredientAllergenDetectorTests {
         #expect(result.mayContain.isEmpty)
     }
 
+    @Test("\"antepfıstığı\" (boşluksuz yazım) sert kabuklu yemiş olarak yakalanır")
+    func antepPistachioWithoutSpaceDetectsNuts() {
+        let result = detector.detect(in: "antepfıstığı, şeker")
+        #expect(result.contains.contains(.nuts))
+    }
+
+    @Test("\"antep fistik\" (Türkçe karakter olmadan) sert kabuklu yemiştir, yer fıstığı sayılmaz")
+    func antepPistachioAsciiFoldedDetectsNutsNotPeanuts() {
+        let result = detector.detect(in: "antep fistik, seker")
+        #expect(result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.peanuts))
+        #expect(!result.mayContain.contains(.peanuts))
+    }
+
+    @Test("\"antep fistikli, yer fıstığı\" → Antep fıstığı silinirken gerçek yer fıstığı silinmez, ikisi birlikte yakalanır")
+    func antepPistachioRemovalKeepsRealPeanuts() {
+        let result = detector.detect(in: "antep fistikli, yer fıstığı")
+        #expect(result.contains.contains(.nuts))
+        #expect(result.contains.contains(.peanuts))
+    }
+
     @Test("\"fıstıklı\" (antep öneki olmadan) yer fıstığı olarak yakalanır")
     func bareFistikliDetectsPeanuts() {
         let result = detector.detect(in: "fıstıklı çikolata")

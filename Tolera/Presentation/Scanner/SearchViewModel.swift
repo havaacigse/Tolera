@@ -198,6 +198,18 @@ final class SearchViewModel {
         deferredHistoryLogAction = nil
     }
 
+    /// Profil ekranından alerjen/özel terim değiştiğinde (bkz. `ProfileViewModel`'in
+    /// `onProfileChanged` kapanışı) çağrılır. `result`/`alternatives` önceki profille
+    /// hesaplanmış, artık güncel olmayan değerler olduğundan temizlenir — aksi halde
+    /// kullanıcı yeni bir arama yapmadan ekranda eski "uygun değil" sonucunu ve eski
+    /// alternatif önerilerini görmeye devam eder. `reset()`'in aksine `barcode` ve diğer
+    /// alanlara dokunmaz: sadece profille hesaplanan değerler geçersizleştirilir.
+    func clearStaleResultsAfterProfileChange() {
+        result = nil
+        alternatives = nil
+        alternativesLoadFailed = false
+    }
+
     /// Kullanıcı otomatik açılan OCR ekranından fotoğraf çekmeden geri döndüğünde `SearchView`
     /// tarafından çağrılır: bekleyen "ara" sonucu artık kesinleşmiş sayılır ve kaydedilir.
     func ingredientsScanDismissedWithoutCompleting() {

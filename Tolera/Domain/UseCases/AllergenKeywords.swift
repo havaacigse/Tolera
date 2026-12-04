@@ -21,7 +21,13 @@ enum AllergenKeywords {
     /// Ünsüz yumuşaması / özel durum: "Antep fıstığı/fıstıklı/fıstık" sert kabuklu
     /// yemiştir (pistachio), ama bare "fıstık" (peanuts) anahtar kelimesiyle çakışır.
     /// Bu yüzden genel aramadan önce ayrıca aranıp metinden çıkarılır.
-    static let pistachioPhrases = ["antep fıstığı", "antep fıstıklı", "antep fıstık"]
+    /// Boşluksuz yazımlar ("antepfıstığı") da ayrıca listelenir: kelime başı eşleşmesinde
+    /// "antep fıstığı" bunları yakalamaz. "antepfıstık" de "antepfıstığı"yı yakalamaz
+    /// (ünsüz yumuşaması: k → ğ), bu yüzden üç biçim de ayrı yazılır.
+    static let pistachioPhrases = [
+        "antep fıstığı", "antep fıstıklı", "antep fıstık",
+        "antepfıstığı", "antepfıstıklı", "antepfıstık"
+    ]
 
     /// SADECE kabuklu deniz ürünü (.crustaceans) taramasında metinden silinen ifadeler.
     /// "sert kabuklular" sert kabuklu yemiştir, ama "kabuklular" (kabuklu deniz ürünü)

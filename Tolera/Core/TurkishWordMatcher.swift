@@ -37,4 +37,19 @@ enum TurkishWordMatcher {
         let range = NSRange(foldedText.startIndex..., in: foldedText)
         return regex.firstMatch(in: foldedText, range: range) != nil
     }
+
+    /// `matchesWordStart` ile AYNI kuralla (Türkçe karakter katlama + kelime başı) eşleşen her
+    /// yeri boşlukla değiştirir. Böylece "antep fistik" gibi Türkçe karaktersiz yazımlar da,
+    /// bulunduğu gibi silinir (birebir `replacingOccurrences` bunları silemiyordu).
+    /// DİKKAT: Dönen metin KATLANMIŞ haldedir (ı→i, ğ→g ...). Bu yüzden sadece sonrasında yine
+    /// bu sınıfın eşleşme fonksiyonlarıyla taranacak yerel metinlerde kullanılmalıdır.
+    /// Şu an tek kullanım yeri: `IngredientAllergenDetector.findAllergens` içindeki Antep fıstığı silme döngüsü.
+    static func removingWordStartMatches(of keyword: String, in normalizedText: String) -> String {
+        let foldedKeyword = foldTurkishCharacters(keyword)
+        let foldedText = foldTurkishCharacters(normalizedText)
+        let pattern = "\\b" + NSRegularExpression.escapedPattern(for: foldedKeyword)
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return foldedText }
+        let range = NSRange(foldedText.startIndex..., in: foldedText)
+        return regex.stringByReplacingMatches(in: foldedText, range: range, withTemplate: " ")
+    }
 }

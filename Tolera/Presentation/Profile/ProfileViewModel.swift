@@ -7,10 +7,19 @@ final class ProfileViewModel {
     var name: String
     private let repository: UserProfileRepository
     private let deleteAllUserDataUseCase: DeleteAllUserDataUseCase
+    /// Alerjen/özel terim her değiştiğinde çağrılır (bkz. `SearchViewModel.clearStaleResultsAfterProfileChange()`):
+    /// `SearchViewModel`'in önceki profille hesaplanmış, artık güncel olmayan sonucunu/
+    /// alternatiflerini temizlemesi için.
+    private let onProfileChanged: (() -> Void)?
 
-    init(repository: UserProfileRepository, deleteAllUserDataUseCase: DeleteAllUserDataUseCase) {
+    init(
+        repository: UserProfileRepository,
+        deleteAllUserDataUseCase: DeleteAllUserDataUseCase,
+        onProfileChanged: (() -> Void)? = nil
+    ) {
         self.repository = repository
         self.deleteAllUserDataUseCase = deleteAllUserDataUseCase
+        self.onProfileChanged = onProfileChanged
         self.selectedAllergens = repository.loadAllergens()
         self.name = repository.loadName() ?? ""
         self.customTerms = repository.loadCustomTerms()
@@ -32,6 +41,7 @@ final class ProfileViewModel {
             selectedAllergens.insert(allergen)
         }
         repository.save(allergens: selectedAllergens)
+        onProfileChanged?()
     }
 
     func saveName() {
@@ -44,12 +54,14 @@ final class ProfileViewModel {
         customTerms.append(term)
         repository.save(customTerms: customTerms)
         customTerms = repository.loadCustomTerms()
+        onProfileChanged?()
     }
 
     func removeCustomTerm(_ term: String) {
         customTerms.removeAll { $0 == term }
         repository.save(customTerms: customTerms)
         customTerms = repository.loadCustomTerms()
+        onProfileChanged?()
     }
 
     /// Profil verisini depodan yeniden okur. Bu ViewModel uygulama ömrü boyunca TEK bir

@@ -578,6 +578,101 @@ struct SearchViewModelTests {
         #expect(scanHistoryRepository.savedEntries.isEmpty)
     }
 
+    // MARK: - Boş profil asla safe sonuç vermez (gerçek search() yolu)
+
+    /// `CheckProductUseCase` içindeki `isProfileEmpty` guard'ının birim testleri zaten var,
+    /// ama bunlar gerçek `SearchViewModel.search()` yolunu (OFF/ağ dalı) hiç ölçmüyordu.
+    @Test("Profil boşken OFF (ağ) yolundan gelen sonuç asla safe olmaz")
+    func emptyProfileNetworkResultIsNeverSafe() async throws {
+        let productRepository = MockProductRepository()
+        productRepository.productToReturn = Product(
+            barcode: "333", name: "Ürün", brand: nil, imageURL: nil,
+            ingredientsText: "su, şeker", allergens: [], traces: [], categories: [], type: .food
+        )
+        let profileRepository = MockUserProfileRepository()
+        profileRepository.allergens = []
+        profileRepository.customTerms = []
+        let viewModel = makeViewModel(
+            productRepository: productRepository,
+            savedIngredientsTextRepository: MockSavedIngredientsTextRepository(),
+            profileRepository: profileRepository
+        )
+        viewModel.barcode = "333"
+
+        viewModel.search()
+        try await waitUntil { viewModel.result != nil }
+
+        #expect(viewModel.result?.status != .safe)
+        #expect(viewModel.result?.isProfileEmpty == true)
+    }
+
+    /// Aynı guard'ın barkod hafızası (OCR'dan kaydedilmiş metin) dalında da çalıştığını
+    /// gerçek `search()` yolu üzerinden doğrular.
+    @Test("Profil boşken barkod hafızasından gelen sonuç asla safe olmaz")
+    func emptyProfileSavedRecordResultIsNeverSafe() async throws {
+        let saved = makeSavedRecord(ingredientsText: "su, şeker")
+        let profileRepository = MockUserProfileRepository()
+        profileRepository.allergens = []
+        profileRepository.customTerms = []
+        let viewModel = makeViewModel(
+            productRepository: MockProductRepository(),
+            savedIngredientsTextRepository: MockSavedIngredientsTextRepository(preloaded: [saved]),
+            profileRepository: profileRepository
+        )
+        viewModel.barcode = "123"
+
+        viewModel.search()
+
+        #expect(viewModel.result?.status != .safe)
+        #expect(viewModel.result?.isProfileEmpty == true)
+    }
+
+    // MARK: - Profil boşaltılınca eski sonuç/alternatif ekranda kalmamalı
+
+    /// Senaryo: dolu profille tarama yapılıp uygun olmayan bir sonuç (ve alternatifler)
+    /// geldi, SONRA kullanıcı profilini boşalttı (yeni arama yapmadan). `SearchView`
+    /// `viewModel.result`/`viewModel.alternatives` donmuş (eski profille hesaplanmış)
+    /// değerleri kullandığından, bunlar temizlenmezse eski "uygun değil" sonucu ve eski
+    /// alternatif kartları (yanıltıcı "Seçtiğin hassasiyetlerin hiçbirini içermiyor." metniyle)
+    /// ekranda kalır. `ProfileViewModel`, profil değiştiğinde `SearchViewModel`'e haber vermeli.
+    @Test("Tarama sonrası profil boşaltılırsa eski result ve alternatives temizlenir")
+    func clearingProfileAfterSearchClearsStaleResultAndAlternatives() async throws {
+        let productRepository = MockProductRepository()
+        productRepository.productToReturn = Product(
+            barcode: "444", name: "Süt Ürünü", brand: nil, imageURL: nil,
+            ingredientsText: "süt tozu, şeker", allergens: [.milk], traces: [], categories: ["dairies"], type: .food
+        )
+        let profileRepository = MockUserProfileRepository()
+        profileRepository.allergens = [.milk]
+        let searchViewModel = makeViewModel(
+            productRepository: productRepository,
+            savedIngredientsTextRepository: MockSavedIngredientsTextRepository(),
+            profileRepository: profileRepository
+        )
+        let profileViewModel = ProfileViewModel(
+            repository: profileRepository,
+            deleteAllUserDataUseCase: DeleteAllUserDataUseCase(
+                savedIngredientsTextRepository: MockSavedIngredientsTextRepository(),
+                scanHistoryRepository: MockScanHistoryRepository(),
+                userProfileRepository: profileRepository
+            ),
+            onProfileChanged: { [weak searchViewModel] in
+                searchViewModel?.clearStaleResultsAfterProfileChange()
+            }
+        )
+        searchViewModel.barcode = "444"
+
+        searchViewModel.search()
+        try await waitUntil { searchViewModel.result != nil }
+        #expect(searchViewModel.result?.status == .unsafe)
+        try await waitUntil { searchViewModel.alternatives != nil }
+
+        profileViewModel.toggle(.milk)
+
+        #expect(searchViewModel.result == nil)
+        #expect(searchViewModel.alternatives == nil)
+    }
+
     /// `search()` fire-and-forget bir `Task` başlattığından, OFF yolunu test ederken
     /// sonucun gelmesini kısa bir polling ile bekler (production kodu değiştirmeden).
     private func waitUntil(
