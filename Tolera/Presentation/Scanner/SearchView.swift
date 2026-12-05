@@ -3,33 +3,77 @@ import SwiftUI
 
 struct SearchView: View {
     @State private var viewModel: SearchViewModel
-    @State private var historyViewModel: HistoryViewModel
     @State private var profileViewModel: ProfileViewModel
-    @State private var isShowingScanner = false
     @State private var isShowingManualEntry = false
     private let onGoToProfile: () -> Void
 
     init(
         viewModel: SearchViewModel,
-        historyViewModel: HistoryViewModel,
         profileViewModel: ProfileViewModel,
         onGoToProfile: @escaping () -> Void
     ) {
         _viewModel = State(initialValue: viewModel)
-        _historyViewModel = State(initialValue: historyViewModel)
         _profileViewModel = State(initialValue: profileViewModel)
         self.onGoToProfile = onGoToProfile
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                profileSummarySection
-                mainScanCardSection
-                actionsSection
-                recentScansSection
-                footerSection
+            CameraScanView(
+                viewModel: viewModel,
+                profileViewModel: profileViewModel,
+                onGoToProfile: onGoToProfile
+            )
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: Binding(
+                get: { viewModel.pendingIngredientsScanContext },
+                set: { newValue in
+                    // SwiftUI geri dönüldüğünde bunu nil ile çağırır; bu, bekleyen "ara"
+                    // unknown/bulunamadı sonucunun artık kesinleştiği (fotoğraf çekilmediği)
+                    // anlamına gelir (bkz. kural 3).
+                    if newValue == nil {
+                        viewModel.ingredientsScanDismissedWithoutCompleting()
+                    } else {
+                        viewModel.pendingIngredientsScanContext = newValue
+                    }
+                }
+            )) { context in
+                IngredientsScanView(viewModel: viewModel.makeIngredientsScanViewModel(context: context))
+            }
+        }
+        .sheet(isPresented: isPresentingResultSheet) {
+            resultSheetContent
+        }
+    }
 
+    // MARK: - Sonuç/bulunamadı/hata sheet'i
+
+    /// `pendingIngredientsScanContext` doluyken sheet hiç gösterilmez: bu durumda outer
+    /// `NavigationStack` zaten otomatik olarak `IngredientsScanView`'a geçiş yapıyor
+    /// (bkz. yukarıdaki `navigationDestination(item:)`), kesin olmayan sonuç hiç görünmemeli.
+    private var isPresentingResultSheet: Binding<Bool> {
+        Binding(
+            get: {
+                viewModel.pendingIngredientsScanContext == nil && (
+                    viewModel.isLoading
+                    || viewModel.isProductNotFound
+                    || viewModel.errorMessage != nil
+                    || viewModel.result != nil
+                )
+            },
+            set: { newValue in
+                if !newValue {
+                    viewModel.reset()
+                    isShowingManualEntry = false
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var resultSheetContent: some View {
+        NavigationStack {
+            List {
                 if viewModel.isLoading {
                     Section {
                         ProgressView()
@@ -53,176 +97,69 @@ struct SearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Ara")
             .navigationDestination(for: Product.self) { product in
                 ProductDetailView(viewModel: viewModel.makeDetailViewModel(for: product))
             }
-            .navigationDestination(item: Binding(
-                get: { viewModel.pendingIngredientsScanContext },
-                set: { newValue in
-                    // SwiftUI geri dönüldüğünde bunu nil ile çağırır; bu, bekleyen "ara"
-                    // unknown/bulunamadı sonucunun artık kesinleştiği (fotoğraf çekilmediği)
-                    // anlamına gelir (bkz. kural 3).
-                    if newValue == nil {
-                        viewModel.ingredientsScanDismissedWithoutCompleting()
-                    } else {
-                        viewModel.pendingIngredientsScanContext = newValue
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var productNotFoundNotice: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+            Text("Bu ürün veritabanında bulunamadı.")
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 10) {
+                Button("Tekrar Tara") {
+                    viewModel.reset()
+                    isShowingManualEntry = false
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+
+                Button("Barkodu Elle Gir") {
+                    withAnimation { isShowingManualEntry.toggle() }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+
+                if isShowingManualEntry {
+                    HStack {
+                        TextField("Barkod", text: $viewModel.barcode)
+                            .keyboardType(.numberPad)
+
+                        Button("Ara") {
+                            viewModel.search()
+                        }
+                        .disabled(viewModel.isLoading)
                     }
                 }
-            )) { context in
-                IngredientsScanView(viewModel: viewModel.makeIngredientsScanViewModel(context: context))
-            }
-        }
-        .sheet(isPresented: $isShowingScanner) {
-            BarcodeScannerView { code in
-                isShowingScanner = false
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                viewModel.handleScannedBarcode(code)
-            }
-            .ignoresSafeArea()
-        }
-        .onAppear {
-            historyViewModel.load()
-        }
-    }
 
-    // MARK: - 1) Profil özeti
-
-    private var profileSummarySection: some View {
-        Section {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Hassasiyetlerim")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(profileSummaryText)
-                        .font(.subheadline)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                Link(destination: URL(string: "https://world.openfoodfacts.org")!) {
+                    Text("Ürünü Open Food Facts'e Ekle")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
 
-                Spacer()
-
-                Button("Düzenle", action: onGoToProfile)
-                    .font(.subheadline)
+                ingredientsScanLink(context: IngredientsScanContext(
+                    barcode: viewModel.barcode,
+                    productName: nil,
+                    brand: nil,
+                    imageURL: nil,
+                    categories: []
+                ))
             }
-        }
-    }
-
-    private var profileSummaryText: String {
-        let names = (profileViewModel.selectedAllergens.map(\.displayName) + profileViewModel.customTerms).sorted()
-        return names.isEmpty ? "Henüz hassasiyet seçmedin" : names.joined(separator: ", ")
-    }
-
-    // MARK: - 2) Ana kart: barkod okut
-
-    private var mainScanCardSection: some View {
-        Section {
-            if BarcodeScannerView.isAvailable {
-                Button {
-                    isShowingScanner = true
-                } label: {
-                    mainScanCardContent(
-                        subtitle: "Ürünün barkodunu kameraya göster.",
-                        dimmed: false
-                    )
-                }
-                .buttonStyle(.plain)
-            } else {
-                mainScanCardContent(
-                    subtitle: "Bu cihazda kamera ile barkod tarama kullanılamıyor.",
-                    dimmed: true
-                )
-            }
-        }
-    }
-
-    private func mainScanCardContent(subtitle: String, dimmed: Bool) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: "barcode.viewfinder")
-                .font(.system(size: 44))
-                .foregroundStyle(dimmed ? Color.secondary : Color.accentColor)
-            Text("Barkodu okut")
-                .font(.headline)
-                .foregroundStyle(dimmed ? .secondary : .primary)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
-    }
-
-    // MARK: - 3) İçindekileri fotoğrafla / Barkodu elle gir
-
-    private var actionsSection: some View {
-        Section {
-            NavigationLink {
-                IngredientsScanView(viewModel: viewModel.makeIngredientsScanViewModel())
-            } label: {
-                Label("İçindekileri Fotoğrafla", systemImage: "camera")
-            }
-
-            Button {
-                withAnimation {
-                    isShowingManualEntry.toggle()
-                }
-            } label: {
-                HStack {
-                    Label("Barkodu Elle Gir", systemImage: "keyboard")
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            if isShowingManualEntry {
-                HStack {
-                    TextField("Barkod", text: $viewModel.barcode)
-                        .keyboardType(.numberPad)
-
-                    Button("Ara") {
-                        viewModel.search()
-                    }
-                    .disabled(viewModel.isLoading)
-                }
-            }
-        }
-    }
-
-    // MARK: - 4) Son taramalar
-
-    @ViewBuilder
-    private var recentScansSection: some View {
-        let recentRows = Array(historyViewModel.dayGroups.flatMap(\.rows).prefix(3))
-        if !recentRows.isEmpty {
-            Section("Son taramalar") {
-                ForEach(recentRows) { row in
-                    NavigationLink {
-                        HistoryDetailView(row: row, onDelete: { historyViewModel.delete(id: row.id) })
-                    } label: {
-                        ScanThumbnailRow(
-                            imageURL: row.entry.imageURL,
-                            title: HistoryFormatting.displayName(for: row.entry),
-                            dateText: row.entry.scannedAt.formatted(date: .abbreviated, time: .shortened)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 5) Alt not
-
-    private var footerSection: some View {
-        Section {
-        } footer: {
-            Text("Sonuç, etiketteki bilgilere göredir. Şüphede en temkinli sonucu gösteririz.")
-        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
     // MARK: - Arama sonucu (mevcut mantık değişmedi)
@@ -230,7 +167,7 @@ struct SearchView: View {
     @ViewBuilder
     private func resultContent(for result: ProductCheckResult) -> some View {
         if result.isProfileEmpty {
-            emptyProfileNotice
+            EmptyProfileNotice(onGoToProfile: onGoToProfile)
         } else {
             VStack(alignment: .leading, spacing: 20) {
                 if let saved = viewModel.savedIngredientsTextSource {
@@ -373,71 +310,6 @@ struct SearchView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private var emptyProfileNotice: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.badge.questionmark")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Önce hassasiyetlerini seç")
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
-            Text("Hangi alerjenlere dikkat etmen gerektiğini bilmeden ürünleri senin için değerlendiremeyiz.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Profile Git", action: onGoToProfile)
-                .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-    }
-
-    private var productNotFoundNotice: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Bu ürün veritabanında bulunamadı.")
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
-
-            VStack(spacing: 10) {
-                Button("Tekrar Tara") {
-                    isShowingScanner = true
-                }
-                .buttonStyle(.borderedProminent)
-                .frame(maxWidth: .infinity)
-
-                Button("Barkodu Elle Gir") {
-                    withAnimation { isShowingManualEntry = true }
-                }
-                .buttonStyle(.bordered)
-                .frame(maxWidth: .infinity)
-
-                Link(destination: URL(string: "https://world.openfoodfacts.org")!) {
-                    Text("Ürünü Open Food Facts'e Ekle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-
-                ingredientsScanLink(context: IngredientsScanContext(
-                    barcode: viewModel.barcode,
-                    productName: nil,
-                    brand: nil,
-                    imageURL: nil,
-                    categories: []
-                ))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-    }
 }
 
 #Preview {
@@ -460,10 +332,6 @@ struct SearchView: View {
             textRecognitionService: VisionTextRecognitionService(),
             savedIngredientsTextRepository: SavedIngredientsTextRepositoryImpl(modelContainer: modelContainer),
             scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer)
-        ),
-        historyViewModel: HistoryViewModel(
-            scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer),
-            profileRepository: profileRepository
         ),
         profileViewModel: ProfileViewModel(
             repository: profileRepository,

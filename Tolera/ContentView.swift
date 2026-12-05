@@ -25,7 +25,6 @@ struct ContentView: View {
         TabView(selection: $selectedTab) {
             SearchView(
                 viewModel: searchViewModel,
-                historyViewModel: historyViewModel,
                 profileViewModel: profileViewModel,
                 onGoToProfile: { selectedTab = .profile }
             )
