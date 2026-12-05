@@ -23,7 +23,12 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            SearchView(viewModel: searchViewModel, onGoToProfile: { selectedTab = .profile })
+            SearchView(
+                viewModel: searchViewModel,
+                historyViewModel: historyViewModel,
+                profileViewModel: profileViewModel,
+                onGoToProfile: { selectedTab = .profile }
+            )
                 .tabItem {
                     Label("Ara", systemImage: "barcode.viewfinder")
                 }

@@ -74,23 +74,26 @@ private struct HistoryRowContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(HistoryFormatting.displayName(for: row.entry))
-                .font(.headline)
+            ScanThumbnailRow(
+                imageURL: row.entry.imageURL,
+                title: HistoryFormatting.displayName(for: row.entry),
+                dateText: row.entry.scannedAt.formatted(date: .omitted, time: .shortened)
+            )
 
             HStack(spacing: 6) {
                 Text(HistoryFormatting.statusLabelText(for: row.result.status))
                 Text("·")
                 Text(HistoryFormatting.sourceText(for: row.entry.source))
-                Text("·")
-                Text(row.entry.scannedAt.formatted(date: .omitted, time: .shortened))
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
+            .padding(.leading, 60)
 
             if row.statusChanged {
                 Text("Profilin değişti, sonuç güncellendi.")
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .padding(.leading, 60)
             }
         }
     }

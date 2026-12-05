@@ -17,8 +17,8 @@ struct ProductResultView: View {
     private var banner: some View {
         let info = bannerInfo
         return VStack(spacing: 8) {
-            Text(info.emoji)
-                .font(.system(size: 48))
+            Image(systemName: info.icon)
+                .font(.system(size: 40))
             Text(info.message)
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
@@ -31,13 +31,13 @@ struct ProductResultView: View {
         .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
-    private var bannerInfo: (emoji: String, message: String, color: Color) {
+    private var bannerInfo: (icon: String, message: String, color: Color) {
         if result.isCosmeticNotSupported {
-            return ("🧴", "Bu bir kozmetik ürün. Kozmetik ürün kontrolü yakında eklenecek.", .gray)
+            return ("drop.fill", "Bu bir kozmetik ürün. Kozmetik ürün kontrolü yakında eklenecek.", .gray)
         }
 
         if result.isMissingIngredientsHeading {
-            return ("❓", "İçindekiler kısmı bulunamadı. Ambalajın 'İçindekiler' yazan bölümünü yakından çek.", .gray)
+            return ("questionmark.circle.fill", "İçindekiler kısmı bulunamadı. Ambalajın 'İçindekiler' yazan bölümünü yakından çek.", .gray)
         }
 
         switch result.status {
@@ -45,14 +45,14 @@ struct ProductResultView: View {
             let names = (result.matchedAllergens.map(\.displayName) + result.matchedCustomTerms)
                 .sorted()
                 .joined(separator: ", ")
-            return ("🚫", "Senin için uygun değil — \(names) içeriyor", .red)
+            return ("exclamationmark.octagon.fill", "Senin için uygun değil — \(names) içeriyor", .red)
         case .caution:
             let names = result.matchedTraces.map(\.displayName).sorted().joined(separator: ", ")
-            return ("⚠️", "Dikkat — eser miktarda \(names) içerebilir", .orange)
+            return ("exclamationmark.triangle.fill", "Dikkat — eser miktarda \(names) içerebilir", .orange)
         case .safe:
-            return ("✅", "Senin için uygun görünüyor", .green)
+            return ("checkmark.circle.fill", "Senin için uygun görünüyor", .green)
         case .unknown:
-            return ("❓", "Yeterli bilgi yok — etiketi kontrol et", .gray)
+            return ("questionmark.circle.fill", "Yeterli bilgi yok — etiketi kontrol et", .gray)
         }
     }
 

@@ -3,38 +3,56 @@ import SwiftUI
 
 struct SearchView: View {
     @State private var viewModel: SearchViewModel
+    @State private var historyViewModel: HistoryViewModel
+    @State private var profileViewModel: ProfileViewModel
     @State private var isShowingScanner = false
     @State private var isShowingManualEntry = false
     private let onGoToProfile: () -> Void
 
-    init(viewModel: SearchViewModel, onGoToProfile: @escaping () -> Void) {
+    init(
+        viewModel: SearchViewModel,
+        historyViewModel: HistoryViewModel,
+        profileViewModel: ProfileViewModel,
+        onGoToProfile: @escaping () -> Void
+    ) {
         _viewModel = State(initialValue: viewModel)
+        _historyViewModel = State(initialValue: historyViewModel)
+        _profileViewModel = State(initialValue: profileViewModel)
         self.onGoToProfile = onGoToProfile
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    scanSection
-                    manualEntrySection
-                    ingredientsScanLink()
+            List {
+                profileSummarySection
+                mainScanCardSection
+                actionsSection
+                recentScansSection
+                footerSection
 
-                    if viewModel.isLoading {
+                if viewModel.isLoading {
+                    Section {
                         ProgressView()
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 24)
-                    } else if viewModel.isProductNotFound {
+                    }
+                } else if viewModel.isProductNotFound {
+                    Section {
                         productNotFoundNotice
-                    } else if let errorMessage = viewModel.errorMessage {
+                    }
+                    .listRowBackground(Color.clear)
+                } else if let errorMessage = viewModel.errorMessage {
+                    Section {
                         Text(errorMessage)
                             .foregroundStyle(.red)
-                    } else if let result = viewModel.result {
+                    }
+                } else if let result = viewModel.result {
+                    Section {
                         resultContent(for: result)
                     }
+                    .listRowBackground(Color.clear)
                 }
-                .padding()
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("Ara")
             .navigationDestination(for: Product.self) { product in
                 ProductDetailView(viewModel: viewModel.makeDetailViewModel(for: product))
@@ -63,51 +81,108 @@ struct SearchView: View {
             }
             .ignoresSafeArea()
         }
+        .onAppear {
+            historyViewModel.load()
+        }
     }
 
-    private var scanSection: some View {
-        Group {
-            if BarcodeScannerView.isAvailable {
-                Button {
-                    isShowingScanner = true
-                } label: {
-                    Label("Barkod Tara", systemImage: "barcode.viewfinder")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-            } else {
-                VStack(spacing: 6) {
-                    Image(systemName: "camera.metering.unknown")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("Bu cihazda kamera ile barkod tarama kullanılamıyor.")
+    // MARK: - 1) Profil özeti
+
+    private var profileSummarySection: some View {
+        Section {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hassasiyetlerim")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    Text(profileSummaryText)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .frame(maxWidth: .infinity)
-                .padding()
+
+                Spacer()
+
+                Button("Düzenle", action: onGoToProfile)
+                    .font(.subheadline)
             }
         }
     }
 
-    private var manualEntrySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button("Barkodu elle gir") {
+    private var profileSummaryText: String {
+        let names = (profileViewModel.selectedAllergens.map(\.displayName) + profileViewModel.customTerms).sorted()
+        return names.isEmpty ? "Henüz hassasiyet seçmedin" : names.joined(separator: ", ")
+    }
+
+    // MARK: - 2) Ana kart: barkod okut
+
+    private var mainScanCardSection: some View {
+        Section {
+            if BarcodeScannerView.isAvailable {
+                Button {
+                    isShowingScanner = true
+                } label: {
+                    mainScanCardContent(
+                        subtitle: "Ürünün barkodunu kameraya göster.",
+                        dimmed: false
+                    )
+                }
+                .buttonStyle(.plain)
+            } else {
+                mainScanCardContent(
+                    subtitle: "Bu cihazda kamera ile barkod tarama kullanılamıyor.",
+                    dimmed: true
+                )
+            }
+        }
+    }
+
+    private func mainScanCardContent(subtitle: String, dimmed: Bool) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "barcode.viewfinder")
+                .font(.system(size: 44))
+                .foregroundStyle(dimmed ? Color.secondary : Color.accentColor)
+            Text("Barkodu okut")
+                .font(.headline)
+                .foregroundStyle(dimmed ? .secondary : .primary)
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
+
+    // MARK: - 3) İçindekileri fotoğrafla / Barkodu elle gir
+
+    private var actionsSection: some View {
+        Section {
+            NavigationLink {
+                IngredientsScanView(viewModel: viewModel.makeIngredientsScanViewModel())
+            } label: {
+                Label("İçindekileri Fotoğrafla", systemImage: "camera")
+            }
+
+            Button {
                 withAnimation {
                     isShowingManualEntry.toggle()
                 }
+            } label: {
+                HStack {
+                    Label("Barkodu Elle Gir", systemImage: "keyboard")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
 
             if isShowingManualEntry {
                 HStack {
                     TextField("Barkod", text: $viewModel.barcode)
-                        .textFieldStyle(.roundedBorder)
                         .keyboardType(.numberPad)
 
                     Button("Ara") {
@@ -118,6 +193,39 @@ struct SearchView: View {
             }
         }
     }
+
+    // MARK: - 4) Son taramalar
+
+    @ViewBuilder
+    private var recentScansSection: some View {
+        let recentRows = Array(historyViewModel.dayGroups.flatMap(\.rows).prefix(3))
+        if !recentRows.isEmpty {
+            Section("Son taramalar") {
+                ForEach(recentRows) { row in
+                    NavigationLink {
+                        HistoryDetailView(row: row, onDelete: { historyViewModel.delete(id: row.id) })
+                    } label: {
+                        ScanThumbnailRow(
+                            imageURL: row.entry.imageURL,
+                            title: HistoryFormatting.displayName(for: row.entry),
+                            dateText: row.entry.scannedAt.formatted(date: .abbreviated, time: .shortened)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 5) Alt not
+
+    private var footerSection: some View {
+        Section {
+        } footer: {
+            Text("Sonuç, etiketteki bilgilere göredir. Şüphede en temkinli sonucu gösteririz.")
+        }
+    }
+
+    // MARK: - Arama sonucu (mevcut mantık değişmedi)
 
     @ViewBuilder
     private func resultContent(for result: ProductCheckResult) -> some View {
@@ -267,8 +375,9 @@ struct SearchView: View {
 
     private var emptyProfileNotice: some View {
         VStack(spacing: 12) {
-            Text("🧑‍⚕️")
+            Image(systemName: "person.crop.circle.badge.questionmark")
                 .font(.system(size: 40))
+                .foregroundStyle(.secondary)
             Text("Önce hassasiyetlerini seç")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
@@ -282,14 +391,15 @@ struct SearchView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
         .padding(.horizontal, 16)
-        .background(Color.secondary.opacity(0.1))
+        .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
     private var productNotFoundNotice: some View {
         VStack(spacing: 14) {
-            Text("🔍")
+            Image(systemName: "magnifyingglass")
                 .font(.system(size: 40))
+                .foregroundStyle(.secondary)
             Text("Bu ürün veritabanında bulunamadı.")
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
@@ -325,7 +435,7 @@ struct SearchView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
         .padding(.horizontal, 16)
-        .background(Color.secondary.opacity(0.1))
+        .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }
@@ -337,10 +447,11 @@ struct SearchView: View {
         for: SavedIngredientsTextModel.self, ScanHistoryEntryModel.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
+    let profileRepository = UserProfileRepositoryImpl()
     SearchView(
         viewModel: SearchViewModel(
             productRepository: productRepository,
-            profileRepository: UserProfileRepositoryImpl(),
+            profileRepository: profileRepository,
             checkProductUseCase: checkProductUseCase,
             findAlternativesUseCase: FindAlternativesUseCase(
                 productRepository: productRepository,
@@ -349,6 +460,18 @@ struct SearchView: View {
             textRecognitionService: VisionTextRecognitionService(),
             savedIngredientsTextRepository: SavedIngredientsTextRepositoryImpl(modelContainer: modelContainer),
             scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer)
+        ),
+        historyViewModel: HistoryViewModel(
+            scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer),
+            profileRepository: profileRepository
+        ),
+        profileViewModel: ProfileViewModel(
+            repository: profileRepository,
+            deleteAllUserDataUseCase: DeleteAllUserDataUseCase(
+                savedIngredientsTextRepository: SavedIngredientsTextRepositoryImpl(modelContainer: modelContainer),
+                scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer),
+                userProfileRepository: profileRepository
+            )
         ),
         onGoToProfile: {}
     )
