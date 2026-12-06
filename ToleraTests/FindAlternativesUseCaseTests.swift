@@ -79,6 +79,23 @@ struct FindAlternativesUseCaseTests {
         #expect(result.map(\.barcode) == ["safe-1"])
     }
 
+    /// İçindekiler metni olmayan ama OFF'ta kullanıcının alerjeniyle İLGİSİZ bir etiketi
+    /// (gluten) olan bir aday, "safe" sayılıp alternatif olarak önerilmemeli: bu ürünün
+    /// kullanıcının GERÇEK alerjeni (süt) için hiçbir doğrulanabilir verisi yok.
+    @Test func icindekilerBosVeIlgisizOffEtiketliAdayAlternatifteGösterilmez() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:biscuits"] = [
+            makeProduct(barcode: "safe-1", ingredientsText: "şeker, su"),
+            makeProduct(barcode: "unverified-1", allergens: [.gluten], ingredientsText: nil)
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original")
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(result.map(\.barcode) == ["safe-1"])
+    }
+
     @Test func ayniBarkodHaricTutulur() async throws {
         let repository = MockProductRepository()
         repository.categoryResults["en:biscuits"] = [

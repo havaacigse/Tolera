@@ -79,8 +79,12 @@ struct CheckProductUseCase {
             .subtracting(matchedAllergens)
         let matchedCustomTerms = customTermDetector.detect(customTerms: customTerms, in: product.ingredientsText ?? "")
 
+        // İçindekiler metni yoksa/boşsa, kullanıcının alerjenleri için doğrulanabilir hiçbir
+        // veri yoktur — bu noktaya kadar matchedAllergens/matchedTraces zaten boş olduğundan
+        // (unsafe/caution dalları yukarıda elendi), OFF'ta kullanıcıyla İLGİSİZ bir etiket
+        // (ör. sadece gluten) bulunması sonucu asla "safe" yapmamalı; her zaman "unknown" olur.
         let noIngredientsText = product.ingredientsText?.isEmpty ?? true
-        let unknownDueToMissingOfficialData = product.allergens.isEmpty && noIngredientsText
+        let unknownDueToMissingOfficialData = noIngredientsText
         let unknownDueToUncheckedCustomTerms = !customTerms.isEmpty && noIngredientsText
 
         let status: CheckStatus

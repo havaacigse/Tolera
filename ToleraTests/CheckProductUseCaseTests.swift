@@ -68,6 +68,29 @@ struct CheckProductUseCaseTests {
         #expect(result.status == .unknown)
     }
 
+    /// OFF'ta kullanıcının alerjeniyle İLGİSİZ bir etiket (ör. gluten) varken içindekiler
+    /// metni hiç yoksa (nil), sonuç safe olmamalı — kullanıcının gerçek alerjeni (süt) için
+    /// hiçbir doğrulanabilir veri yok. Sadece "hem OFF etiketi hem metin boşsa unknown"
+    /// kuralı bunu kaçırıyordu (OFF etiketi boş DEĞİLDİ, sadece ilgisizdi).
+    @Test func offdeIlgisizAlerjenVarIcindekilerNilIseUnknownDoner() {
+        let product = makeProduct(allergens: [.gluten], ingredientsText: nil)
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .unknown)
+        #expect(result.matchedAllergens.isEmpty)
+        #expect(result.matchedTraces.isEmpty)
+    }
+
+    /// Aynı senaryo, boş string içindekiler metniyle.
+    @Test func offdeIlgisizAlerjenVarIcindekilerBosStringIseUnknownDoner() {
+        let product = makeProduct(allergens: [.gluten], ingredientsText: "")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .unknown)
+        #expect(result.matchedAllergens.isEmpty)
+        #expect(result.matchedTraces.isEmpty)
+    }
+
     @Test func birdenFazlaAlerjenVarsaHepsiMatchedAllergensteOlur() {
         let product = makeProduct(allergens: [.milk, .gluten])
         let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk, .gluten])
