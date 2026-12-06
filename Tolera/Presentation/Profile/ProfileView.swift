@@ -122,7 +122,9 @@ struct ProfileView: View {
         .contentShape(Rectangle())
     }
 
-    private static func icon(for allergen: Allergen) -> String {
+    /// `ProductResultView`'daki "Neden bu sonuç?" listesinde AYNI simgeler kullanılsın diye
+    /// internal bırakılır (erişim dışında davranış değişmedi).
+    static func icon(for allergen: Allergen) -> String {
         switch allergen {
         case .gluten: return "leaf"
         case .crustaceans: return "drop"

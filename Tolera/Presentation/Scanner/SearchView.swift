@@ -12,6 +12,10 @@ struct SearchView: View {
     /// barkod yönlendirmesinin kullandığı `pendingIngredientsScanContext`'ten tamamen
     /// ayrı bir mekanizmayla gösterir.
     @State private var directIngredientsScanViewModel: IngredientsScanViewModel?
+    /// `List` içindeki `NavigationLink(value:)` satırları otomatik bir sistem oku ekliyordu;
+    /// `alternativeCard`'ın kendi oku ile birlikte iki ok görünmesine sebep oluyordu. Düz
+    /// `Button` + seçim durumu kullanılarak tek ok (kartın kendi oku) kalması sağlandı.
+    @State private var selectedAlternative: Product?
     private let onGoToProfile: () -> Void
 
     init(
@@ -284,7 +288,7 @@ struct SearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationDestination(for: Product.self) { product in
+            .navigationDestination(item: $selectedAlternative) { product in
                 ProductDetailView(viewModel: viewModel.makeDetailViewModel(for: product))
             }
         }
@@ -447,7 +451,9 @@ struct SearchView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(alternatives) { alternative in
-                        NavigationLink(value: alternative) {
+                        Button {
+                            selectedAlternative = alternative
+                        } label: {
                             alternativeCard(for: alternative)
                         }
                         .buttonStyle(.plain)

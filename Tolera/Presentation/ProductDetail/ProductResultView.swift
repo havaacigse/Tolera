@@ -1,43 +1,58 @@
 import SwiftUI
 
-/// Bir ürünün kontrol sonucunu (banner, başlık, "neden" açıklaması, içindekiler) gösteren
-/// paylaşılan görünüm. Hem ana arama ekranında hem de alternatif ürün detay ekranında kullanılır.
+/// Bir ürünün kontrol sonucunu (durum kartı, ürün satırı, "neden" açıklaması, içindekiler)
+/// gösteren paylaşılan görünüm. Hem ana arama ekranında hem de alternatif ürün detay
+/// ekranında kullanılır.
 struct ProductResultView: View {
     let result: ProductCheckResult
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            banner
             productHeader
+            statusCard
             details
             disclaimerNote
         }
     }
 
-    private var banner: some View {
-        let info = bannerInfo
-        return VStack(spacing: 8) {
+    private var statusCard: some View {
+        let info = statusInfo
+        return HStack(alignment: .top, spacing: 14) {
             Image(systemName: info.icon)
-                .font(.system(size: 40))
-            Text(info.message)
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
+                .font(.system(size: 28))
+                .foregroundStyle(info.color)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(info.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+
+                if let subtitle = info.subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 32)
-        .padding(.horizontal, 16)
-        .background(info.color.opacity(0.15))
-        .foregroundStyle(info.color)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .padding(16)
+        .background(info.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private var bannerInfo: (icon: String, message: String, color: Color) {
+    private var statusInfo: (icon: String, title: String, subtitle: String?, color: Color) {
         if result.isCosmeticNotSupported {
-            return ("drop.fill", "Bu bir kozmetik ürün. Kozmetik ürün kontrolü yakında eklenecek.", .gray)
+            return (
+                "drop.fill", "Emin değiliz",
+                "Bu bir kozmetik ürün. Kozmetik ürün kontrolü yakında eklenecek.", .gray
+            )
         }
 
         if result.isMissingIngredientsHeading {
-            return ("questionmark.circle.fill", "İçindekiler kısmı bulunamadı. Ambalajın 'İçindekiler' yazan bölümünü yakından çek.", .gray)
+            return (
+                "questionmark.circle.fill", "Emin değiliz",
+                "İçindekiler kısmı bulunamadı. Ambalajın 'İçindekiler' yazan bölümünü yakından çek.", .gray
+            )
         }
 
         switch result.status {
@@ -45,37 +60,48 @@ struct ProductResultView: View {
             let names = (result.matchedAllergens.map(\.displayName) + result.matchedCustomTerms)
                 .sorted()
                 .joined(separator: ", ")
-            return ("exclamationmark.octagon.fill", "Senin için uygun değil — \(names) içeriyor", .red)
+            return ("exclamationmark.octagon.fill", "Uygun değil", "\(names) içeriyor", .red)
         case .caution:
             let names = result.matchedTraces.map(\.displayName).sorted().joined(separator: ", ")
-            return ("exclamationmark.triangle.fill", "Dikkat — eser miktarda \(names) içerebilir", .orange)
+            return ("exclamationmark.triangle.fill", "Dikkat", "Eser miktarda \(names) içerebilir", .orange)
         case .safe:
-            return ("checkmark.circle.fill", "Senin için uygun görünüyor", .green)
+            return ("checkmark.circle.fill", "Uygun görünüyor", nil, .green)
         case .unknown:
-            return ("questionmark.circle.fill", "Yeterli bilgi yok — etiketi kontrol et", .gray)
+            return ("questionmark.circle.fill", "Emin değiliz", "Yeterli bilgi yok — etiketi kontrol et", .gray)
         }
     }
 
     private var productHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let imageURL = result.product.imageURL {
-                AsyncImage(url: imageURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView()
+        HStack(spacing: 12) {
+            productThumbnail
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.product.name)
+                    .font(.headline)
+
+                if let brand = result.product.brand {
+                    Text(brand)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(height: 140)
-                .frame(maxWidth: .infinity)
             }
 
-            Text(result.product.name)
-                .font(.headline)
+            Spacer(minLength: 0)
+        }
+    }
 
-            if let brand = result.product.brand {
-                Text(brand)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var productThumbnail: some View {
+        if let imageURL = result.product.imageURL {
+            AsyncImage(url: imageURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color(.secondarySystemGroupedBackground)
             }
+        } else {
+            Color(.secondarySystemGroupedBackground)
         }
     }
 
@@ -85,10 +111,7 @@ struct ProductResultView: View {
             if !result.detectedFromIngredients.isEmpty {
                 Text("İçindekiler listesinden tespit edildi")
                     .font(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.secondary.opacity(0.15))
-                    .clipShape(Capsule())
+                    .foregroundStyle(.secondary)
             }
 
             whyExplanationSection
@@ -98,7 +121,7 @@ struct ProductResultView: View {
                     Text("İçindekiler")
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
-                    Text(ingredients)
+                    Text(highlightedIngredientsText(ingredients))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -110,39 +133,90 @@ struct ProductResultView: View {
     private var whyExplanationSection: some View {
         let relevantAllergens = result.matchedAllergens.union(result.matchedTraces)
             .sorted(by: { $0.displayName < $1.displayName })
+        let customTerms = result.matchedCustomTerms.sorted()
 
-        if !relevantAllergens.isEmpty || !result.matchedCustomTerms.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+        if !relevantAllergens.isEmpty || !customTerms.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Neden bu sonuç?")
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
 
-                ForEach(relevantAllergens) { allergen in
-                    whyRow(
-                        icon: allergen.emoji,
-                        name: allergen.displayName,
-                        reason: result.allergenReasons[allergen] ?? ""
-                    )
-                }
+                VStack(spacing: 0) {
+                    ForEach(Array(relevantAllergens.enumerated()), id: \.offset) { index, allergen in
+                        if index > 0 {
+                            Divider().padding(.leading, 46)
+                        }
+                        whyRow(
+                            icon: ProfileView.icon(for: allergen),
+                            name: allergen.displayName,
+                            reason: result.allergenReasons[allergen] ?? ""
+                        )
+                    }
 
-                ForEach(result.matchedCustomTerms.sorted(), id: \.self) { term in
-                    whyRow(icon: "🔸", name: term, reason: "eşleşen kelime")
+                    ForEach(Array(customTerms.enumerated()), id: \.offset) { index, term in
+                        if index > 0 || !relevantAllergens.isEmpty {
+                            Divider().padding(.leading, 46)
+                        }
+                        whyRow(icon: "tag.fill", name: term, reason: "eşleşen kelime")
+                    }
                 }
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
             }
         }
     }
 
     private func whyRow(icon: String, name: String, reason: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(icon)
-            Text(name)
-                .font(.caption)
-            Spacer()
-            Text(reason)
-                .font(.caption)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .light))
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+
+                if !reason.isEmpty {
+                    Text(reason)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    /// İçindekiler metninde, bu sonucu tetikleyen ifadeleri (mevcut `allergenReasons` ve
+    /// `matchedCustomTerms`) kalın + durum rengiyle vurgular. SADECE görünüm: hangi
+    /// alerjenin/terimin eşleştiğine dair hiçbir yeni karar üretmez, sadece zaten hesaplanmış
+    /// "neden" metnini (ör. "buğday unu") görüntüde arayıp biçimlendirir. Bir ifade metinde
+    /// birebir bulunamazsa (ör. "Open Food Facts etiketi" gibi OFF etiketinden gelen, metinde
+    /// GEÇMEYEN bir neden) o ifade için hiçbir vurgulama eklenmez.
+    private func highlightedIngredientsText(_ text: String) -> AttributedString {
+        var attributed = AttributedString(text)
+        let color = statusInfo.color
+
+        for phrase in highlightPhrases where !phrase.isEmpty {
+            var searchStart = attributed.startIndex
+            while searchStart < attributed.endIndex,
+                  let range = attributed[searchStart...].range(of: phrase, options: .caseInsensitive) {
+                attributed[range].font = .caption.bold()
+                attributed[range].foregroundColor = color
+                searchStart = range.upperBound
+            }
+        }
+
+        return attributed
+    }
+
+    private var highlightPhrases: [String] {
+        let allergenReasons = result.matchedAllergens.union(result.matchedTraces)
+            .compactMap { result.allergenReasons[$0] }
+        return allergenReasons + result.matchedCustomTerms
     }
 
     private var disclaimerNote: some View {
