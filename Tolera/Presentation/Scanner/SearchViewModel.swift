@@ -115,11 +115,17 @@ final class SearchViewModel {
                 result = checkResult
                 isLoading = false
 
+                // İçindekiler metni hiç yoksa artık otomatik OCR'a geçilmez: kullanıcı önce
+                // .unknown sonucunu (nedeniyle) görür, isterse sonuçtaki "İçindekileri
+                // Fotoğrafla" butonuyla kendi başlatır. Bu yüzden policy "true" dese de, bu
+                // SADECE metin eksikliğinden kaynaklanıyorsa yönlendirme yapılmaz; policy'nin
+                // kendisi (ve dil anlaşılamama/ürün bulunamama dalları) değişmedi.
+                let isMissingIngredientsText = checkResult.product.ingredientsText?.isEmpty ?? true
                 if IngredientsScanRedirectPolicy.shouldRedirectToIngredientsScan(
                     isProductNotFound: false,
                     result: checkResult,
                     isProfileEmpty: isProfileEmpty
-                ) {
+                ) && !isMissingIngredientsText {
                     pendingIngredientsScanContext = IngredientsScanContext(
                         barcode: product.barcode,
                         productName: product.name,

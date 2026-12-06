@@ -42,17 +42,11 @@ struct ProductResultView: View {
 
     private var statusInfo: (icon: String, title: String, subtitle: String?, color: Color) {
         if result.isCosmeticNotSupported {
-            return (
-                "drop.fill", "Emin değiliz",
-                "Bu bir kozmetik ürün. Kozmetik ürün kontrolü yakında eklenecek.", .gray
-            )
+            return ("drop.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
         }
 
         if result.isMissingIngredientsHeading {
-            return (
-                "questionmark.circle.fill", "Emin değiliz",
-                "İçindekiler kısmı bulunamadı. Ambalajın 'İçindekiler' yazan bölümünü yakından çek.", .gray
-            )
+            return ("questionmark.circle.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
         }
 
         switch result.status {
@@ -67,7 +61,7 @@ struct ProductResultView: View {
         case .safe:
             return ("checkmark.circle.fill", "Uygun görünüyor", nil, .green)
         case .unknown:
-            return ("questionmark.circle.fill", "Emin değiliz", "Yeterli bilgi yok — etiketi kontrol et", .gray)
+            return ("questionmark.circle.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
         }
     }
 

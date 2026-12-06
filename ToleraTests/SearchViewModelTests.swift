@@ -339,8 +339,8 @@ struct SearchViewModelTests {
         #expect(viewModel.pendingIngredientsScanContext?.productName == nil)
     }
 
-    @Test("Ürün bulundu ama içindekiler metni yoksa, ürün bilgisiyle birlikte OCR'a yönlendirilir")
-    func missingIngredientsTextTriggersAutoRedirectWithProductInfo() async throws {
+    @Test("Ürün bulundu ama içindekiler metni yoksa, OCR'a otomatik yönlendirilmez; unknown sonucu doğrudan gösterilir")
+    func missingIngredientsTextDoesNotTriggerAutoRedirect() async throws {
         let productRepository = MockProductRepository()
         productRepository.productToReturn = Product(
             barcode: "777", name: "Boş Ürün", brand: "Marka X",
@@ -354,12 +354,11 @@ struct SearchViewModelTests {
         viewModel.barcode = "777"
 
         viewModel.search()
-        try await waitUntil { viewModel.pendingIngredientsScanContext != nil }
+        try await waitUntil { viewModel.result != nil }
 
-        #expect(viewModel.pendingIngredientsScanContext?.barcode == "777")
-        #expect(viewModel.pendingIngredientsScanContext?.productName == "Boş Ürün")
-        #expect(viewModel.pendingIngredientsScanContext?.brand == "Marka X")
-        #expect(viewModel.pendingIngredientsScanContext?.categories == ["snacks"])
+        #expect(viewModel.pendingIngredientsScanContext == nil)
+        #expect(viewModel.result?.status == .unknown)
+        #expect(viewModel.result?.product.barcode == "777")
     }
 
     @Test("Dil anlaşılamadığı için sonuç unknown dönerse de OCR'a yönlendirilir")
@@ -508,8 +507,29 @@ struct SearchViewModelTests {
         #expect(scanHistoryRepository.savedEntries.first?.snapshotStatus == .safe)
     }
 
-    @Test("OCR'a yönlendirilen 'ara' unknown sonucu, kullanıcı henüz vazgeçmediyse geçmişe HENÜZ kaydedilmez")
+    @Test("OCR'a yönlendirilen 'ara' unknown sonucu (dil anlaşılamadı), kullanıcı henüz vazgeçmediyse geçmişe HENÜZ kaydedilmez")
     func redirectedResultIsNotLoggedWhilePending() async throws {
+        let productRepository = MockProductRepository()
+        productRepository.productToReturn = Product(
+            barcode: "666", name: "Yabancı Etiket", brand: nil, imageURL: nil,
+            ingredientsText: "Этот продукт содержит пшеницу", allergens: [], traces: [], categories: [], type: .food
+        )
+        let scanHistoryRepository = MockScanHistoryRepository()
+        let viewModel = makeViewModel(
+            productRepository: productRepository,
+            savedIngredientsTextRepository: MockSavedIngredientsTextRepository(),
+            scanHistoryRepository: scanHistoryRepository
+        )
+        viewModel.barcode = "666"
+
+        viewModel.search()
+        try await waitUntil { viewModel.pendingIngredientsScanContext != nil }
+
+        #expect(scanHistoryRepository.savedEntries.isEmpty)
+    }
+
+    @Test("İçindekiler metni yoksa (artık yönlendirilmediği için) sonuç hemen geçmişe kaydedilir")
+    func missingIngredientsTextResultIsLoggedImmediately() async throws {
         let productRepository = MockProductRepository()
         productRepository.productToReturn = Product(
             barcode: "777", name: "Boş Ürün", brand: nil, imageURL: nil,
@@ -524,9 +544,12 @@ struct SearchViewModelTests {
         viewModel.barcode = "777"
 
         viewModel.search()
-        try await waitUntil { viewModel.pendingIngredientsScanContext != nil }
+        try await waitUntil { viewModel.result != nil }
 
-        #expect(scanHistoryRepository.savedEntries.isEmpty)
+        #expect(viewModel.pendingIngredientsScanContext == nil)
+        #expect(scanHistoryRepository.savedEntries.count == 1)
+        #expect(scanHistoryRepository.savedEntries.first?.barcode == "777")
+        #expect(scanHistoryRepository.savedEntries.first?.snapshotStatus == .unknown)
     }
 
     @Test("Kullanıcı OCR'dan fotoğraf çekmeden vazgeçerse, bekleyen 'ara' unknown sonucu O ZAMAN geçmişe kaydedilir")
