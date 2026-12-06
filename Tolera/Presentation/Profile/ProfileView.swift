@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @State private var viewModel: ProfileViewModel
-    @State private var isEditingName = false
     @State private var isAddingCustomTerm = false
     @State private var newCustomTerm = ""
     let onAllDataDeleted: () -> Void
@@ -15,28 +14,54 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    header
+            List {
+                Section {
+                    noteCard
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Hassasiyetlerim")
-                            .font(.headline)
-
-                        AllergenCardGrid(selected: viewModel.selectedAllergens) { allergen in
+                Section {
+                    ForEach(Allergen.allCases) { allergen in
+                        Button {
                             viewModel.toggle(allergen)
+                        } label: {
+                            allergenRow(allergen)
                         }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Yasal 14 alerjen")
+                        .textCase(nil)
+                }
+
+                Section {
+                    ForEach(viewModel.customTerms, id: \.self) { term in
+                        Text(term)
+                            .foregroundStyle(.primary)
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    viewModel.removeCustomTerm(term)
+                                } label: {
+                                    Label("Sil", systemImage: "trash")
+                                }
+                            }
                     }
 
-                    customTermsSection
-
+                    Button {
+                        isAddingCustomTerm = true
+                    } label: {
+                        Label("Ekle", systemImage: "plus")
+                    }
+                } header: {
+                    Text("Diğer hassasiyetlerim")
+                        .textCase(nil)
+                } footer: {
                     Text("Bilgilerin sadece bu cihazda saklanır.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
-                .padding()
             }
-            .navigationTitle("Profil")
+            .listStyle(.insetGrouped)
+            .navigationTitle("Hassasiyetlerim")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -62,70 +87,58 @@ struct ProfileView: View {
         }
     }
 
-    private var customTermsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Diğer hassasiyetlerim")
-                .font(.headline)
-
-            FlowLayout(spacing: 8) {
-                ForEach(viewModel.customTerms, id: \.self) { term in
-                    HStack(spacing: 4) {
-                        Text(term)
-                        Button {
-                            viewModel.removeCustomTerm(term)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .font(.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.secondary.opacity(0.15))
-                    .clipShape(Capsule())
-                }
-
-                Button {
-                    isAddingCustomTerm = true
-                } label: {
-                    Label("Ekle", systemImage: "plus")
-                        .font(.caption)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.accentColor.opacity(0.15))
-                .clipShape(Capsule())
-            }
-        }
+    private var noteCard: some View {
+        Text("Tolera bir uyarı aracıdır, tıbbi tavsiye değildir. Emin değilsen ürünün etiketini kontrol et.")
+            .font(.footnote)
+            .foregroundStyle(.primary)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: 0x2F7A57).opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+            .padding(.vertical, 4)
     }
 
-    private var header: some View {
-        HStack {
-            if isEditingName {
-                TextField("Adın", text: $viewModel.name)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.title2.bold())
-                    .onSubmit(commitName)
+    private func allergenRow(_ allergen: Allergen) -> some View {
+        let isSelected = viewModel.isSelected(allergen)
+        return HStack(spacing: 12) {
+            Image(systemName: Self.icon(for: allergen))
+                .font(.system(size: 17, weight: .light))
+                .foregroundStyle(isSelected ? Color(hex: 0x2F7A57) : .secondary)
+                .frame(width: 24)
 
-                Button("Tamam", action: commitName)
-            } else {
-                Text(viewModel.greeting)
-                    .font(.title2.bold())
+            Text(allergen.displayName)
+                .foregroundStyle(.primary)
 
-                Spacer()
+            Spacer()
 
-                Button {
-                    isEditingName = true
-                } label: {
-                    Image(systemName: "pencil")
+            if isSelected {
+                HStack(spacing: 4) {
+                    Text("Kaçınıyorum")
+                    Image(systemName: "checkmark")
                 }
+                .font(.caption.bold())
+                .foregroundStyle(Color(hex: 0x2F7A57))
             }
         }
+        .contentShape(Rectangle())
     }
 
-    private func commitName() {
-        viewModel.saveName()
-        isEditingName = false
+    private static func icon(for allergen: Allergen) -> String {
+        switch allergen {
+        case .gluten: return "leaf"
+        case .crustaceans: return "drop"
+        case .eggs: return "circle.lefthalf.filled"
+        case .fish: return "fish"
+        case .peanuts: return "tree"
+        case .soybeans: return "leaf.arrow.triangle.circlepath"
+        case .milk: return "waterbottle"
+        case .nuts: return "tree.fill"
+        case .celery: return "carrot"
+        case .mustard: return "flame"
+        case .sesame: return "circle.grid.3x3"
+        case .sulphites: return "testtube.2"
+        case .lupin: return "leaf.fill"
+        case .molluscs: return "drop.fill"
+        }
     }
 }
 
