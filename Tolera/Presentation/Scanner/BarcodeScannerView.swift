@@ -12,6 +12,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce])],
             qualityLevel: .balanced,
+            isGuidanceEnabled: false,
             isHighlightingEnabled: true
         )
     }

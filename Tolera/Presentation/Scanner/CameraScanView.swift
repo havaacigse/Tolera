@@ -2,108 +2,277 @@ import AVFoundation
 import SwiftData
 import SwiftUI
 
-/// Ara ekranının kamera öncelikli ana gövdesi. Barkod modunda tam ekran canlı barkod
-/// taraması gösterir (bkz. `BarcodeScannerView`, zaten çalışan `DataScannerViewController`
-/// sarmalayıcısı); üstte yarı saydam profil şeridi, ortada #2F7A57 renkli köşeli çerçeve
-/// overlay'i vardır. Profil boşsa kamera hiç açılmaz. Arama mantığı değişmeden
-/// `SearchViewModel.handleScannedBarcode` üzerinden çalışır.
+enum ScanMode: CaseIterable, Identifiable {
+    case barcode
+    case ingredients
+    case manualEntry
+
+    var id: String {
+        switch self {
+        case .barcode: return "barcode"
+        case .ingredients: return "ingredients"
+        case .manualEntry: return "manualEntry"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .barcode: return "barcode.viewfinder"
+        case .ingredients: return "text.viewfinder"
+        case .manualEntry: return "keyboard"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .barcode: return "Barkod"
+        case .ingredients: return "İçindekiler"
+        case .manualEntry: return "Elle gir"
+        }
+    }
+}
+
+/// Ara ekranının kamera öncelikli ekranı: açık (systemGroupedBackground) zemin üzerinde
+/// yuvarlak köşeli, kırpılmış küçük bir kamera kartı (bkz. `BarcodeScannerView`,
+/// `LiveContentCapturePreview`), dışında boşluklu ince #2F7A57 köşe çerçevesi, altında
+/// Barkod/İçindekiler kutu geçişi ve 3'lü alt buton sırası (elle gir, çekim, flaş) vardır.
+/// Her zaman `SearchView` tarafından `.fullScreenCover` ile açılır; kapat (X) ve okuma/çekim
+/// sonrası `dismiss()` ile kapanır, sonucu her zaman `SearchView`'daki mevcut mekanizmalar
+/// (sonuç sheet'i / içindekiler push'u) gösterir. Barkod arama mantığı
+/// `SearchViewModel.handleScannedBarcode` üzerinden, değişmeden çalışır.
 struct CameraScanView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: SearchViewModel
-    @State private var profileViewModel: ProfileViewModel
     @State private var cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
-    private let onGoToProfile: () -> Void
+    @State private var mode: ScanMode
+    @State private var captureTrigger = false
+    @State private var isFlashOn = false
+    private let onCaptureIngredientsPhoto: (Data) -> Void
 
     init(
         viewModel: SearchViewModel,
-        profileViewModel: ProfileViewModel,
-        onGoToProfile: @escaping () -> Void
+        initialMode: ScanMode,
+        onCaptureIngredientsPhoto: @escaping (Data) -> Void
     ) {
         _viewModel = State(initialValue: viewModel)
-        _profileViewModel = State(initialValue: profileViewModel)
-        self.onGoToProfile = onGoToProfile
-    }
-
-    private var isProfileEmpty: Bool {
-        profileViewModel.selectedAllergens.isEmpty && profileViewModel.customTerms.isEmpty
+        _mode = State(initialValue: initialMode)
+        self.onCaptureIngredientsPhoto = onCaptureIngredientsPhoto
     }
 
     var body: some View {
         Group {
-            if isProfileEmpty {
-                EmptyProfileNotice(onGoToProfile: onGoToProfile)
-            } else if cameraAuthorizationStatus == .denied || cameraAuthorizationStatus == .restricted {
+            if cameraAuthorizationStatus == .denied || cameraAuthorizationStatus == .restricted {
                 CameraPermissionDeniedView()
-            } else if !BarcodeScannerView.isAvailable {
-                cameraUnavailableNotice
             } else {
-                barcodeCameraContent
+                scannerLayout
             }
         }
         .onAppear(perform: requestCameraAuthorizationIfNeeded)
     }
 
-    private var barcodeCameraContent: some View {
-        ZStack {
-            BarcodeScannerView { code in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                viewModel.handleScannedBarcode(code)
-            }
-            .ignoresSafeArea()
-
-            VStack {
-                profileSummaryBar
-                Spacer()
-                ScanCornerFrame()
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: 260, height: 160)
-                Spacer()
-                Spacer()
-            }
-            .padding()
-        }
-    }
-
-    private var profileSummaryBar: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Hassasiyetlerim")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.7))
-                Text(profileSummaryText)
-                    .font(.footnote.bold())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-
+    private var scannerLayout: some View {
+        VStack(spacing: 16) {
+            topBar
             Spacer()
-
-            Button("Düzenle", action: onGoToProfile)
-                .font(.footnote.bold())
-                .foregroundStyle(.white)
+            if mode == .manualEntry {
+                manualEntryCard
+            } else {
+                frameArea
+            }
+            Spacer()
+            modeSwitcher
+            bottomButtonsRow
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
     }
 
-    private var profileSummaryText: String {
-        (profileViewModel.selectedAllergens.map(\.displayName) + profileViewModel.customTerms)
-            .sorted()
-            .joined(separator: ", ")
+    private var topBar: some View {
+        ZStack {
+            Text("Tara")
+                .font(.headline)
+
+            HStack {
+                closeButton
+                Spacer()
+            }
+        }
     }
 
-    private var cameraUnavailableNotice: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "barcode.viewfinder")
+    private var closeButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 44, height: 44)
+                .background(Color(.secondarySystemGroupedBackground), in: Circle())
+        }
+    }
+
+    private var frameArea: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color.black)
+                .frame(width: 280, height: 280)
+
+            frameContent
+                .frame(width: 280, height: 280)
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+
+            ScanCornerFrame()
+                .stroke(Color(hex: 0x2F7A57), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .frame(width: 312, height: 312)
+
+            if mode == .barcode {
+                Rectangle()
+                    .fill(Color(hex: 0x2F7A57))
+                    .frame(width: 220, height: 2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var frameContent: some View {
+        switch mode {
+        case .barcode:
+            if BarcodeScannerView.isAvailable {
+                BarcodeScannerView { code in
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    viewModel.handleScannedBarcode(code)
+                    dismiss()
+                }
+            } else {
+                frameplaceholder(icon: "barcode.viewfinder")
+            }
+        case .ingredients:
+            if LiveContentCapturePreview.isAvailable {
+                LiveContentCapturePreview(captureTrigger: $captureTrigger) { data in
+                    onCaptureIngredientsPhoto(data)
+                    dismiss()
+                }
+            } else {
+                frameplaceholder(icon: "text.viewfinder")
+            }
+        case .manualEntry:
+            EmptyView()
+        }
+    }
+
+    private func frameplaceholder(icon: String) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 48))
+            .foregroundStyle(.white.opacity(0.25))
+    }
+
+    private var manualEntryCard: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "keyboard")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("Bu cihazda kamera ile barkod tarama kullanılamıyor.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            Text("Barkodu elle gir")
+                .font(.title3.bold())
+
+            HStack {
+                TextField("Barkod", text: $viewModel.barcode)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+
+                Button("Ara") {
+                    viewModel.search()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(viewModel.isLoading)
+            }
+            .frame(maxWidth: 320)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 32)
+        .padding(.vertical, 24)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var modeSwitcher: some View {
+        HStack(spacing: 8) {
+            ForEach([ScanMode.barcode, .ingredients], id: \.self) { candidate in
+                Button {
+                    mode = candidate
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: candidate.icon)
+                            .font(.system(size: 18))
+                        Text(candidate.label)
+                            .font(.caption2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .foregroundStyle(mode == candidate ? Color(hex: 0x2F7A57) : Color.primary)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(mode == candidate ? Color(hex: 0x2F7A57) : .clear, lineWidth: 2)
+                    )
+                }
+            }
+        }
+    }
+
+    private var bottomButtonsRow: some View {
+        HStack {
+            circleButton(icon: "keyboard") {
+                mode = .manualEntry
+            }
+            Spacer()
+            if mode == .ingredients {
+                captureButton
+            } else {
+                // Barkod modunda çekim butonu tamamen gizlenir; sol/sağ buton
+                // konumlarının kaymaması için aynı boyutta görünmez bir yer tutucu.
+                Color.clear.frame(width: 72, height: 72)
+            }
+            Spacer()
+            circleButton(icon: isFlashOn ? "bolt.fill" : "bolt.slash", tinted: isFlashOn) {
+                toggleFlash()
+            }
+        }
+    }
+
+    private func circleButton(icon: String, tinted: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(tinted ? Color(hex: 0x2F7A57) : Color.primary)
+                .frame(width: 52, height: 52)
+                .background(Color(.secondarySystemGroupedBackground), in: Circle())
+        }
+    }
+
+    private var captureButton: some View {
+        Button {
+            captureTrigger = true
+        } label: {
+            Circle()
+                .fill(Color(hex: 0x2F7A57))
+                .frame(width: 72, height: 72)
+                .overlay {
+                    Circle()
+                        .stroke(.white, lineWidth: 3)
+                        .padding(4)
+                }
+        }
+    }
+
+    private func toggleFlash() {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+        do {
+            try device.lockForConfiguration()
+            device.torchMode = isFlashOn ? .off : .on
+            isFlashOn.toggle()
+            device.unlockForConfiguration()
+        } catch {
+            // Flaş bu cihazda değiştirilemedi; sessizce yok sayılır.
+        }
     }
 
     private func requestCameraAuthorizationIfNeeded() {
@@ -140,6 +309,16 @@ private struct ScanCornerFrame: Shape {
     }
 }
 
+extension Color {
+    init(hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
+    }
+}
+
 #Preview {
     let productRepository = ProductRepositoryImpl()
     let checkProductUseCase = CheckProductUseCase()
@@ -161,14 +340,7 @@ private struct ScanCornerFrame: Shape {
             savedIngredientsTextRepository: SavedIngredientsTextRepositoryImpl(modelContainer: modelContainer),
             scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer)
         ),
-        profileViewModel: ProfileViewModel(
-            repository: profileRepository,
-            deleteAllUserDataUseCase: DeleteAllUserDataUseCase(
-                savedIngredientsTextRepository: SavedIngredientsTextRepositoryImpl(modelContainer: modelContainer),
-                scanHistoryRepository: ScanHistoryRepositoryImpl(modelContainer: modelContainer),
-                userProfileRepository: profileRepository
-            )
-        ),
-        onGoToProfile: {}
+        initialMode: .barcode,
+        onCaptureIngredientsPhoto: { _ in }
     )
 }

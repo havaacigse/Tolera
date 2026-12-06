@@ -5,6 +5,13 @@ struct SearchView: View {
     @State private var viewModel: SearchViewModel
     @State private var profileViewModel: ProfileViewModel
     @State private var isShowingManualEntry = false
+    @State private var isShowingManualEntrySheet = false
+    @State private var cameraPresentation: ScanMode?
+    /// `CameraScanView`'daki İçindekiler modunda çekilen fotoğraf için kurulan, henüz
+    /// barkoda bağlı olmayan doğrudan tarama. Aynı `IngredientsScanView` ekranını,
+    /// barkod yönlendirmesinin kullandığı `pendingIngredientsScanContext`'ten tamamen
+    /// ayrı bir mekanizmayla gösterir.
+    @State private var directIngredientsScanViewModel: IngredientsScanViewModel?
     private let onGoToProfile: () -> Void
 
     init(
@@ -17,13 +24,20 @@ struct SearchView: View {
         self.onGoToProfile = onGoToProfile
     }
 
+    private var isProfileEmpty: Bool {
+        profileViewModel.selectedAllergens.isEmpty && profileViewModel.customTerms.isEmpty
+    }
+
     var body: some View {
         NavigationStack {
-            CameraScanView(
-                viewModel: viewModel,
-                profileViewModel: profileViewModel,
-                onGoToProfile: onGoToProfile
-            )
+            Group {
+                if isProfileEmpty {
+                    EmptyProfileNotice(onGoToProfile: onGoToProfile)
+                        .padding()
+                } else {
+                    homeContent
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: Binding(
                 get: { viewModel.pendingIngredientsScanContext },
@@ -40,30 +54,203 @@ struct SearchView: View {
             )) { context in
                 IngredientsScanView(viewModel: viewModel.makeIngredientsScanViewModel(context: context))
             }
+            .navigationDestination(isPresented: Binding(
+                get: { directIngredientsScanViewModel != nil },
+                set: { isPresented in
+                    if !isPresented { directIngredientsScanViewModel = nil }
+                }
+            )) {
+                if let directIngredientsScanViewModel {
+                    IngredientsScanView(viewModel: directIngredientsScanViewModel)
+                }
+            }
         }
-        .sheet(isPresented: isPresentingResultSheet) {
-            resultSheetContent
+        .fullScreenCover(item: $cameraPresentation) { mode in
+            CameraScanView(
+                viewModel: viewModel,
+                initialMode: mode,
+                onCaptureIngredientsPhoto: { data in
+                    // Aynen eski `CameraCaptureView` akışında olduğu gibi (bkz.
+                    // `IngredientsScanView.swift`'teki `onCapture`): çekilen fotoğraf
+                    // doğrudan `IngredientsScanViewModel.recognizeText(from:)`'a gider.
+                    let scanViewModel = viewModel.makeIngredientsScanViewModel()
+                    scanViewModel.recognizeText(from: data)
+                    directIngredientsScanViewModel = scanViewModel
+                }
+            )
         }
+        .sheet(item: activeSheet) { sheet in
+            switch sheet {
+            case .manualEntry:
+                manualEntrySheetContent
+            case .result:
+                resultSheetContent
+            }
+        }
+    }
+
+    // MARK: - Başlangıç ekranı
+
+    private var homeContent: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+                profileSummaryBar
+
+                ScanHeroIllustration()
+                    .padding(.top, 8)
+
+                VStack(spacing: 10) {
+                    Text("Ürünü tara")
+                        .font(.title2.bold())
+                    Text("Barkodu okut ya da içindekiler yazısının fotoğrafını çek.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    Button {
+                        cameraPresentation = .barcode
+                    } label: {
+                        Text("Taramaya başla")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 36)
+                            .padding(.vertical, 14)
+                            .background(Color(hex: 0x2F7A57), in: Capsule())
+                    }
+                    .padding(.top, 6)
+
+                    HStack(spacing: 20) {
+                        Button("Barkodu elle gir") {
+                            isShowingManualEntrySheet = true
+                        }
+                        Button("İçindekileri fotoğrafla") {
+                            cameraPresentation = .ingredients
+                        }
+                    }
+                    .font(.footnote.bold())
+                    .foregroundStyle(Color(hex: 0x2F7A57))
+                    .padding(.top, 4)
+                }
+                .multilineTextAlignment(.center)
+
+                infoCardsRow
+            }
+            .padding()
+        }
+        .background(
+            Color(.systemGroupedBackground)
+                .overlay(Color(hex: 0x2F7A57).opacity(0.06))
+        )
+    }
+
+    private var profileSummaryBar: some View {
+        HStack {
+            Text(profileSummaryText)
+                .font(.footnote.bold())
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button("Düzenle", action: onGoToProfile)
+                .font(.footnote.bold())
+                .foregroundStyle(Color(hex: 0x2F7A57))
+        }
+    }
+
+    private var profileSummaryText: String {
+        (profileViewModel.selectedAllergens.map(\.displayName) + profileViewModel.customTerms)
+            .sorted()
+            .joined(separator: ", ")
+    }
+
+    private var infoCardsRow: some View {
+        HStack(spacing: 12) {
+            infoCard(icon: "checkmark.shield", title: "Temkinli")
+            infoCard(icon: "list.bullet", title: "14 alerjen")
+            infoCard(icon: "bolt", title: "Saniyeler içinde")
+        }
+    }
+
+    private func infoCard(icon: String, title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 18))
+                .foregroundStyle(Color(hex: 0x2F7A57))
+            Text(title)
+                .font(.caption2.bold())
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
+    }
+
+    private var manualEntrySheetContent: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "keyboard")
+                .font(.system(size: 36))
+                .foregroundStyle(.secondary)
+            Text("Barkodu elle gir")
+                .font(.title3.bold())
+
+            HStack {
+                TextField("Barkod", text: $viewModel.barcode)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+
+                Button("Ara") {
+                    // Aynı eski elle giriş akışının çağırdığı fonksiyon: SearchViewModel.search()
+                    viewModel.search()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(viewModel.isLoading)
+            }
+        }
+        .padding()
+        .presentationDetents([.height(220)])
     }
 
     // MARK: - Sonuç/bulunamadı/hata sheet'i
 
+    private enum ActiveSheet: String, Identifiable {
+        case manualEntry
+        case result
+
+        var id: String { rawValue }
+    }
+
     /// `pendingIngredientsScanContext` doluyken sheet hiç gösterilmez: bu durumda outer
     /// `NavigationStack` zaten otomatik olarak `IngredientsScanView`'a geçiş yapıyor
     /// (bkz. yukarıdaki `navigationDestination(item:)`), kesin olmayan sonuç hiç görünmemeli.
-    private var isPresentingResultSheet: Binding<Bool> {
+    private var resultSheetShouldShow: Bool {
+        viewModel.pendingIngredientsScanContext == nil && (
+            viewModel.isLoading
+            || viewModel.isProductNotFound
+            || viewModel.errorMessage != nil
+            || viewModel.result != nil
+        )
+    }
+
+    /// Tek bir `.sheet(item:)` üzerinden yönetilir ki elle giriş sheet'i ile sonuç sheet'i
+    /// aynı anda iki ayrı `.sheet` olarak çakışmasın: sonuç her zaman elle giriş sheet'inin
+    /// önüne geçer (öncelik sırası aşağıda), elle giriş araması sonucu üretir üretmez
+    /// otomatik olarak sonuç sheet'ine döner.
+    private var activeSheet: Binding<ActiveSheet?> {
         Binding(
             get: {
-                viewModel.pendingIngredientsScanContext == nil && (
-                    viewModel.isLoading
-                    || viewModel.isProductNotFound
-                    || viewModel.errorMessage != nil
-                    || viewModel.result != nil
-                )
+                if resultSheetShouldShow { return .result }
+                if isShowingManualEntrySheet { return .manualEntry }
+                return nil
             },
             set: { newValue in
-                if !newValue {
-                    viewModel.reset()
+                if newValue == nil {
+                    if resultSheetShouldShow {
+                        viewModel.reset()
+                    }
+                    isShowingManualEntrySheet = false
                     isShowingManualEntry = false
                 }
             }
@@ -310,6 +497,70 @@ struct SearchView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
+}
+
+/// Ara ekranının başlangıç ekranındaki tek parça illüstrasyon: büyük soluk yeşil daire,
+/// önünde barkod ikonlu beyaz kart, çevresinde tek SF Symbol'lü pastel "paket" şekilleri.
+/// Stok fotoğraf/marka kullanmaz; ileride gerçek bir görselle değiştirilebilir.
+private struct ScanHeroIllustration: View {
+    private struct PackageItem {
+        let icon: String
+        let color: Color
+        let angle: Double
+        let offset: CGSize
+    }
+
+    private let packages: [PackageItem] = [
+        PackageItem(icon: "waterbottle", color: .blue, angle: -12, offset: CGSize(width: -90, height: -40)),
+        PackageItem(icon: "carrot", color: .orange, angle: 10, offset: CGSize(width: 85, height: -55)),
+        PackageItem(icon: "fish", color: .teal, angle: -8, offset: CGSize(width: -95, height: 50)),
+        PackageItem(icon: "birthday.cake", color: .pink, angle: 14, offset: CGSize(width: 90, height: 55)),
+        PackageItem(icon: "leaf", color: .green, angle: 6, offset: CGSize(width: 0, height: -85))
+    ]
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color(hex: 0x2F7A57).opacity(0.18))
+                .frame(width: 220, height: 220)
+
+            ForEach(packages, id: \.icon) { item in
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(item.color.opacity(0.18))
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Image(systemName: item.icon)
+                            .font(.system(size: 22))
+                            .foregroundStyle(item.color)
+                    )
+                    .rotationEffect(.degrees(item.angle))
+                    .offset(item.offset)
+                    .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
+            }
+
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .frame(width: 120, height: 120)
+                .overlay(
+                    Image(systemName: "barcode.viewfinder")
+                        .font(.system(size: 46, weight: .medium))
+                        .foregroundStyle(Color(hex: 0x2F7A57))
+                )
+                .shadow(color: .black.opacity(0.08), radius: 10, y: 6)
+
+            sparkle(offset: CGSize(width: -70, height: -90))
+            sparkle(offset: CGSize(width: 75, height: -10))
+            sparkle(offset: CGSize(width: -40, height: 95))
+        }
+        .frame(height: 260)
+    }
+
+    private func sparkle(offset: CGSize) -> some View {
+        Image(systemName: "sparkle")
+            .font(.system(size: 14))
+            .foregroundStyle(Color(hex: 0x2F7A57).opacity(0.5))
+            .offset(offset)
+    }
 }
 
 #Preview {
