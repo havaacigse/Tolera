@@ -181,7 +181,11 @@ struct CameraScanView: View {
                     .textFieldStyle(.roundedBorder)
 
                 Button("Ara") {
+                    // Barkod okununca olduğu gibi (bkz. `BarcodeScannerView` kapanışı): arama
+                    // başlatılır başlatılmaz kamera kapanır ki sonuç `SearchView`'ın sheet'i
+                    // (fullScreenCover'ın arkasında kalmadan) hemen görünsün.
                     viewModel.search()
+                    dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(viewModel.isLoading)

@@ -6,6 +6,11 @@ struct SearchView: View {
     @State private var profileViewModel: ProfileViewModel
     @State private var isShowingManualEntry = false
     @State private var isShowingManualEntrySheet = false
+    /// "Barkodu elle gir" sheet'inde "Ara"ya basılınca set edilir; sheet tamamen kapanana kadar
+    /// (`.sheet(isPresented:onDismiss:)`'in `onDismiss`'i) arama BAŞLATILMAZ. Elle giriş ve
+    /// sonuç ayrı iki `.sheet` olduğu için teorik olarak aynı anda ikisi de açılabilir; bu,
+    /// aramayı dismiss tamamlanana kadar ertelenmesini garantiler.
+    @State private var pendingManualSearch = false
     @State private var cameraPresentation: ScanMode?
     /// `CameraScanView`'daki İçindekiler modunda çekilen fotoğraf için kurulan, henüz
     /// barkoda bağlı olmayan doğrudan tarama. Aynı `IngredientsScanView` ekranını,
@@ -83,13 +88,23 @@ struct SearchView: View {
                 }
             )
         }
-        .sheet(item: activeSheet) { sheet in
-            switch sheet {
-            case .manualEntry:
-                manualEntrySheetContent
-            case .result:
-                resultSheetContent
+        // İKİ AYRI `.sheet`: tek bir `.sheet(item:)` üzerinden iki farklı içerik (elle giriş /
+        // sonuç) göstermek, sheet zaten açıkken item'ın değerini değiştirmeye dayanıyordu; bu,
+        // gözlemle doğrulandığı üzere SwiftUI'da güvenilir çalışmıyordu (aynı sheet açık kalıp
+        // eski içeriği göstermeye devam ediyordu, kullanıcı elle kapatana kadar yeni içerik hiç
+        // görünmüyordu). Ayrı `.sheet` kullanmak `CameraScanView`'ın `fullScreenCover`+bu sheet
+        // arasındaki (zaten çalışan) ilişkiyle aynı deseni kurar: biri kapanırken diğeri açılmak
+        // istiyorsa sistem bunu kendiliğinden sırayla yapar.
+        .sheet(isPresented: $isShowingManualEntrySheet, onDismiss: {
+            if pendingManualSearch {
+                pendingManualSearch = false
+                viewModel.search()
             }
+        }) {
+            manualEntrySheetContent
+        }
+        .sheet(isPresented: resultSheetPresented) {
+            resultSheetContent
         }
     }
 
@@ -206,8 +221,11 @@ struct SearchView: View {
                     .textFieldStyle(.roundedBorder)
 
                 Button("Ara") {
-                    // Aynı eski elle giriş akışının çağırdığı fonksiyon: SearchViewModel.search()
-                    viewModel.search()
+                    guard !viewModel.barcode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                    // Arama burada DEĞİL, sheet tamamen kapandıktan sonra (bkz. aşağıdaki
+                    // `.sheet(isPresented:onDismiss:)`) başlatılır.
+                    pendingManualSearch = true
+                    isShowingManualEntrySheet = false
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(viewModel.isLoading)
@@ -218,13 +236,6 @@ struct SearchView: View {
     }
 
     // MARK: - Sonuç/bulunamadı/hata sheet'i
-
-    private enum ActiveSheet: String, Identifiable {
-        case manualEntry
-        case result
-
-        var id: String { rawValue }
-    }
 
     /// `pendingIngredientsScanContext` doluyken sheet hiç gösterilmez: bu durumda outer
     /// `NavigationStack` zaten otomatik olarak `IngredientsScanView`'a geçiş yapıyor
@@ -238,25 +249,17 @@ struct SearchView: View {
         )
     }
 
-    /// Tek bir `.sheet(item:)` üzerinden yönetilir ki elle giriş sheet'i ile sonuç sheet'i
-    /// aynı anda iki ayrı `.sheet` olarak çakışmasın: sonuç her zaman elle giriş sheet'inin
-    /// önüne geçer (öncelik sırası aşağıda), elle giriş araması sonucu üretir üretmez
-    /// otomatik olarak sonuç sheet'ine döner.
-    private var activeSheet: Binding<ActiveSheet?> {
+    /// Sonuç sheet'i artık elle giriş sheet'inden TAMAMEN ayrı bir `.sheet` (bkz. yukarısı).
+    /// Kullanıcı sheet'i kendi kapatırsa (`newValue == false`) ve o anda hâlâ bir sonuç
+    /// gösteriliyorsa `viewModel.reset()` çağrılır; "Barkodu Elle Gir" satırının (bulunamadı
+    /// kartındaki) açık kalmaması için `isShowingManualEntry` de sıfırlanır.
+    private var resultSheetPresented: Binding<Bool> {
         Binding(
-            get: {
-                if resultSheetShouldShow { return .result }
-                if isShowingManualEntrySheet { return .manualEntry }
-                return nil
-            },
+            get: { resultSheetShouldShow },
             set: { newValue in
-                if newValue == nil {
-                    if resultSheetShouldShow {
-                        viewModel.reset()
-                    }
-                    isShowingManualEntrySheet = false
-                    isShowingManualEntry = false
-                }
+                guard !newValue, resultSheetShouldShow else { return }
+                viewModel.reset()
+                isShowingManualEntry = false
             }
         )
     }

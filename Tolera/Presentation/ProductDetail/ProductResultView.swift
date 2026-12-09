@@ -6,6 +6,8 @@ import SwiftUI
 struct ProductResultView: View {
     let result: ProductCheckResult
 
+    @State private var hiddenInfoSheet: HiddenInfoSheetContent?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             productHeader
@@ -13,6 +15,23 @@ struct ProductResultView: View {
             details
             disclaimerNote
         }
+        .sheet(item: $hiddenInfoSheet) { content in
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(capitalizedFirstLetter(content.phrase)) \(content.sentence).")
+                    .font(.body)
+
+                Text("Genel bilgidir, ürün etiketini kontrol et.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(20)
+            .presentationDetents([.height(140)])
+        }
+    }
+
+    private func capitalizedFirstLetter(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
     }
 
     private var statusCard: some View {
@@ -143,7 +162,14 @@ struct ProductResultView: View {
                         whyRow(
                             icon: ProfileView.icon(for: allergen),
                             name: allergen.displayName,
-                            reason: result.allergenReasons[allergen] ?? ""
+                            reason: result.allergenReasons[allergen] ?? "",
+                            // ⓘ, "Neden bu sonuç?" satırındaki (sadece ilk eşleşen kısa ifadeyi
+                            // taşıyan) `reason` yerine ürünün TAM içindekiler metninde arar: bu
+                            // sayede "çikolatalı krema" gibi başka bir süt ifadesi reason'da ilk
+                            // sırada olsa bile, metinde ayrıca geçen "peynir altı suyu tozu" gibi
+                            // bir gizli-isim ifadesi atlanmaz.
+                            hiddenInfoSourceText: result.product.ingredientsText ?? "",
+                            hiddenInfoAllergen: allergen
                         )
                     }
 
@@ -151,7 +177,7 @@ struct ProductResultView: View {
                         if index > 0 || !relevantAllergens.isEmpty {
                             Divider().padding(.leading, 46)
                         }
-                        whyRow(icon: "tag.fill", name: term, reason: "eşleşen kelime")
+                        whyRow(icon: "tag.fill", name: term, reason: "eşleşen kelime", hiddenInfoSourceText: term, hiddenInfoAllergen: nil)
                     }
                 }
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
@@ -159,8 +185,10 @@ struct ProductResultView: View {
         }
     }
 
-    private func whyRow(icon: String, name: String, reason: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func whyRow(icon: String, name: String, reason: String, hiddenInfoSourceText: String, hiddenInfoAllergen: Allergen?) -> some View {
+        let hiddenInfo = hiddenInfoAllergen.flatMap { HiddenIngredientInfo.match(in: hiddenInfoSourceText, allergen: $0) }
+
+        return HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .light))
                 .foregroundStyle(.secondary)
@@ -179,6 +207,19 @@ struct ProductResultView: View {
             }
 
             Spacer(minLength: 0)
+
+            if let hiddenInfo {
+                Button {
+                    hiddenInfoSheet = HiddenInfoSheetContent(phrase: hiddenInfo.phrase, sentence: hiddenInfo.sentence)
+                } label: {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
+                        .foregroundStyle(Color(hex: 0x2F7A57))
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ne demek?")
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -218,4 +259,10 @@ struct ProductResultView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
     }
+}
+
+private struct HiddenInfoSheetContent: Identifiable {
+    let id = UUID()
+    let phrase: String
+    let sentence: String
 }
