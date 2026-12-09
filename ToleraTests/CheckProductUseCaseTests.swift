@@ -195,4 +195,17 @@ struct CheckProductUseCaseTests {
 
         #expect(result.allergenReasons[.milk] == "Open Food Facts etiketi")
     }
+
+    /// "Aynı hatta üretilmektedir" bir çapraz bulaşma uyarısıdır, gerçek içerik beyanı değil;
+    /// OFF yolunda (sadece `detect(in:)` çalışır, `detectWarningSentences` değil) bu metin
+    /// şimdiye kadar hiçbir tetikleyici fiil ("içerebilir"/"bulunabilir") taşımadığı için
+    /// yanlışlıkla contains/unsafe sayılıyordu.
+    @Test func ayniHattaUretimUyarisiSütIcinCautionDoner() {
+        let product = makeProduct(ingredientsText: "Bu ürün süt içeren ürünlerin üretildiği aynı hatta üretilmektedir.")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .caution)
+        #expect(result.matchedTraces == [.milk])
+        #expect(result.matchedAllergens.isEmpty)
+    }
 }

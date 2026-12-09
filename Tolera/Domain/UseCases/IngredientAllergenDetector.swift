@@ -292,6 +292,64 @@ struct IngredientAllergenDetector {
     /// yoksa fiil (içerebilir/bulunabilir) ve belirsizlik durumuna göre contains/mayContain
     /// olarak ayırıp anahtar kelimeleri bulur. Temkinli ilke: belirsizlikte hep contains.
     private func classifyAndFindAllergens(in part: String) -> PartDetection {
+        let clauses = part.components(separatedBy: ",")
+        let facilityClauseIndices = clauses.indices.filter { isFacilityTraceClause(clauses[$0]) }
+
+        guard !facilityClauseIndices.isEmpty else {
+            return classifyWithoutFacilityRule(part)
+        }
+
+        // Tesis/hat çapraz bulaşma ifadesi ("aynı hatta/tesiste üretilmektedir" vb.): SADECE bu
+        // ifadeyi taşıyan VİRGÜLLE AYRILMIŞ bölümdeki alerjenler eser miktar (mayContain) sayılır.
+        // Aynı parçadaki DİĞER virgüllü bölümler ("süt tozu" gibi) bundan etkilenmez, eski kuralla
+        // (contains öncelikli) değerlendirilir — yoksa "Şeker, süt tozu, kakao, fındık işlenen
+        // tesiste üretilmiştir" gibi tek parçalık OFF metinlerinde süt tozu da yanlışlıkla eser
+        // miktar sayılırdı. `hasUnaccountedWord` belirsizlik kontrolü facility bölümünde
+        // UYGULANMAZ — ifadenin kendisi zaten yeterince açık bir çapraz bulaşma sinyalidir.
+        var mayContain: Set<Allergen> = []
+        var facilityReasons: [Allergen: String] = [:]
+        for index in facilityClauseIndices {
+            let clauseAllergens = findAllergens(in: clauses[index])
+            mayContain.formUnion(clauseAllergens)
+            for (allergen, reason) in reasons(forAllergensIn: clauses[index], allergens: clauseAllergens)
+            where facilityReasons[allergen] == nil {
+                facilityReasons[allergen] = reason
+            }
+        }
+
+        let remainderText = clauses.indices.filter { !facilityClauseIndices.contains($0) }
+            .map { clauses[$0] }
+            .joined(separator: ",")
+        let remainderDetection = remainderText.trimmingCharacters(in: .whitespaces).isEmpty
+            ? PartDetection(contains: [], mayContain: [], reasons: [:])
+            : classifyWithoutFacilityRule(remainderText)
+
+        var mergedReasons = remainderDetection.reasons
+        for (allergen, reason) in facilityReasons where mergedReasons[allergen] == nil {
+            mergedReasons[allergen] = reason
+        }
+
+        return PartDetection(
+            contains: remainderDetection.contains,
+            mayContain: remainderDetection.mayContain.union(mayContain),
+            reasons: mergedReasons
+        )
+    }
+
+    /// Bir virgüllü bölüm bir tesis/hat çapraz bulaşma ifadesi taşıyor mu ve bu ifadeyi
+    /// geçersiz kılacak bir içerik beyanı ("içerir"/"içermektedir") İÇERMİYOR mu kontrol eder.
+    private func isFacilityTraceClause(_ clause: String) -> Bool {
+        guard hasFacilityTracePhrase(in: clause) else { return false }
+        return !AllergenKeywords.facilityTraceOverridePhrases.contains {
+            TurkishWordMatcher.matchesWordStart(keyword: $0, in: clause)
+        }
+    }
+
+    /// Facility (tesis/hat) kuralı hiç devreye girmeden, mevcut (eski) sınıflandırma: başlangıç
+    /// ifadesi varsa öncesi/sonrasına göre, yoksa fiil (içerebilir/bulunabilir) ve belirsizlik
+    /// durumuna göre contains/mayContain olarak ayırıp anahtar kelimeleri bulur. Temkinli ilke:
+    /// belirsizlikte hep contains.
+    private func classifyWithoutFacilityRule(_ part: String) -> PartDetection {
         switch classifyPartKind(part) {
         case let .leadingMarker(before, after):
             // "eser miktarda"/"may contain" bir BAŞLANGIÇ ifadesidir: öncesi contains, sonrası mayContain.
@@ -333,6 +391,13 @@ struct IngredientAllergenDetector {
         let before = String(part[part.startIndex..<markerRange.lowerBound])
         let after = String(part[markerRange.upperBound...])
         return .leadingMarker(before: before, after: after)
+    }
+
+    /// Parçada bir tesis/hat çapraz bulaşma ifadesi (`AllergenKeywords.facilityTracePhrases`) var mı bakar.
+    private func hasFacilityTracePhrase(in text: String) -> Bool {
+        AllergenKeywords.facilityTracePhrases.contains {
+            TurkishWordMatcher.matchesWordStart(keyword: $0, in: text)
+        }
     }
 
     /// Metindeki en erken başlayan "eser miktarda"/"may contain" ifadesinin konumunu bulur.

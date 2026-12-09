@@ -114,6 +114,24 @@ enum AllergenKeywords {
     /// Başlangıç ifadesi yoksa ve sadece "içerebilir"/"bulunabilir" fiili varsa devreye girer.
     static let trailingTriggerPhrases = ["içerebilir", "bulunabilir"]
 
+    /// `detect(in:)` (OFF yolu) için: bir parçada bu ifadelerden biri geçerse o parçadaki
+    /// alerjenler gerçek içerik değil, çapraz bulaşma/eser miktar (mayContain) sayılır — bu,
+    /// "aynı hatta/tesiste üretilmektedir" gibi OFF `ingredients_text` alanına gelebilen
+    /// tesis uyarılarının, tetikleyici fiil ("içerebilir"/"bulunabilir") taşımadıkları için
+    /// yanlışlıkla content/contains sayılmasını önler. "üretilmektedir" TEK BAŞINA listeye
+    /// eklenmedi (aşırı genel, gerçek bir üretim/içerik cümlesinde de geçebilir).
+    static let facilityTracePhrases = [
+        "aynı hatta", "aynı hatlarda", "aynı tesiste",
+        "üretildiği tesiste", "işlendiği tesiste",
+        "tesiste üretilmiştir", "tesiste üretilmektedir", "işlenmektedir"
+    ]
+
+    /// `facilityTracePhrases` virgülle ayrılmış bir alt bölümde geçse de, o bölüm AYRICA bu
+    /// ifadelerden birini içeriyorsa (ör. "Süt içerir ve aynı tesiste fındık işlenmektedir")
+    /// bu açık bir içerik beyanıdır — facility kuralı o bölüme uygulanmaz, temkinli ilke
+    /// gereği eski kural (contains) geçerli kalır.
+    static let facilityTraceOverridePhrases = ["içerir", "içermektedir"]
+
     /// `IngredientAllergenDetector.detectWarningSentences` için: içindekiler listesi
     /// PENCERESİ DIŞINDA (etiketin başka bir yerinde) geçen alerjen uyarı cümlelerini
     /// tetikleyen, çapraz bulaşma/ihtimal belirten ifadeler — bulunursa eser miktar (mayContain).

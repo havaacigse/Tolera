@@ -743,4 +743,40 @@ struct IngredientAllergenDetectorTests {
         #expect(!result.contains.contains(.crustaceans))
         #expect(!result.mayContain.contains(.crustaceans))
     }
+
+    // MARK: - Tesis/hat çapraz bulaşma ifadeleri (detect(in:) — OFF yolu)
+
+    @Test("\"Buğday unu, süt tozu. Fındık işlenen tesiste üretilmiştir.\" → gluten ve süt contains, fındık mayContain")
+    func facilityTraceOnlyAffectsItsOwnPart() {
+        let result = detector.detect(in: "Buğday unu, süt tozu. Fındık işlenen tesiste üretilmiştir.")
+        #expect(result.contains == [.gluten, .milk])
+        #expect(result.mayContain == [.nuts])
+    }
+
+    @Test("\"Süt tozu. Aynı hatta süt ve fındık işlenmektedir.\" → süt contains kazanır, fındık mayContain")
+    func facilityTraceContainsWinsOverSameAllergenElsewhere() {
+        let result = detector.detect(in: "Süt tozu. Aynı hatta süt ve fındık işlenmektedir.")
+        #expect(result.contains == [.milk])
+        #expect(result.mayContain == [.nuts])
+    }
+
+    @Test("Hat/tesis ifadesi olmayan \"Fındık, kakao.\" → contains (eski davranış korunur)")
+    func noFacilityTracePhraseKeepsOldContainsBehavior() {
+        let result = detector.detect(in: "Fındık, kakao.")
+        #expect(result.contains == [.nuts])
+        #expect(result.mayContain.isEmpty)
+    }
+
+    @Test("\"Şeker, süt tozu, kakao, fındık işlenen tesiste üretilmiştir\" → süt contains, fındık mayContain (facility kuralı sadece kendi virgüllü bölümünü etkiler)")
+    func facilityTraceOnlyAppliesToItsOwnCommaClause() {
+        let result = detector.detect(in: "Şeker, süt tozu, kakao, fındık işlenen tesiste üretilmiştir")
+        #expect(result.contains == [.milk])
+        #expect(result.mayContain == [.nuts])
+    }
+
+    @Test("\"Süt içerir ve aynı tesiste fındık işlenmektedir\" → bölümde \"içerir\" geçtiği için facility kuralı uygulanmaz, süt contains kalır")
+    func facilityTraceDoesNotApplyWhenClauseAlsoAssertsIcerir() {
+        let result = detector.detect(in: "Süt içerir ve aynı tesiste fındık işlenmektedir")
+        #expect(result.contains.contains(.milk))
+    }
 }
