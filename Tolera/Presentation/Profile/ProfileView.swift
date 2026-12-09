@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ProfileView: View {
     @State private var viewModel: ProfileViewModel
-    @State private var isAddingCustomTerm = false
     @State private var newCustomTerm = ""
     let onAllDataDeleted: () -> Void
 
@@ -22,6 +21,20 @@ struct ProfileView: View {
                 }
 
                 Section {
+                    if viewModel.selectedAllergens.isEmpty && viewModel.customTerms.isEmpty {
+                        Text("Henüz bir şey seçmedin")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        avoidedChipsFlow
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                } header: {
+                    Text("Kaçındıklarım")
+                        .textCase(nil)
+                }
+
+                Section {
                     ForEach(Allergen.allCases) { allergen in
                         Button {
                             viewModel.toggle(allergen)
@@ -31,30 +44,24 @@ struct ProfileView: View {
                         .buttonStyle(.plain)
                     }
                 } header: {
-                    Text("Yasal 14 alerjen")
+                    Text("Alerjenler")
                         .textCase(nil)
                 }
 
                 Section {
-                    ForEach(viewModel.customTerms, id: \.self) { term in
-                        Text(term)
-                            .foregroundStyle(.primary)
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    viewModel.removeCustomTerm(term)
-                                } label: {
-                                    Label("Sil", systemImage: "trash")
-                                }
-                            }
+                    if !suggestedCustomTerms.isEmpty {
+                        suggestionChipsFlow
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
 
-                    Button {
-                        isAddingCustomTerm = true
-                    } label: {
-                        Label("Ekle", systemImage: "plus")
-                    }
+                    TextField("Başka bir şey ekle…", text: $newCustomTerm)
+                        .onSubmit {
+                            viewModel.addCustomTerm(newCustomTerm)
+                            newCustomTerm = ""
+                        }
                 } header: {
-                    Text("Diğer hassasiyetlerim")
+                    Text("Başka bir şey ekle")
                         .textCase(nil)
                 } footer: {
                     Text("Bilgilerin sadece bu cihazda saklanır.")
@@ -72,19 +79,73 @@ struct ProfileView: View {
                 }
             }
         }
-        .alert("Yeni hassasiyet", isPresented: $isAddingCustomTerm) {
-            TextField("Örn. çilek", text: $newCustomTerm)
-            Button("Ekle") {
-                viewModel.addCustomTerm(newCustomTerm)
-                newCustomTerm = ""
-            }
-            Button("Vazgeç", role: .cancel) {
-                newCustomTerm = ""
-            }
-        }
         .onAppear {
             viewModel.refresh()
         }
+    }
+
+    /// Hazır öneri kapsülleri: dokununca `viewModel.addCustomTerm(_:)` elle yazılmış gibi çağrılır,
+    /// ayrı bir ekleme yolu yoktur. Zaten eklenmiş bir terimin kapsülü listeden düşer.
+    private let allSuggestedTerms = ["çilek", "kivi", "domates"]
+
+    private var suggestedCustomTerms: [String] {
+        allSuggestedTerms.filter { !viewModel.customTerms.contains($0) }
+    }
+
+    /// Seçili yasal alerjenler + eklenen özel terimler, hepsi dolu kapsül olarak aynı
+    /// sarmalayan akışta; satıra sığmayan kapsül alt satıra geçer (yatay kaydırma yok).
+    private var avoidedChipsFlow: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(Allergen.allCases.filter(viewModel.isSelected)) { allergen in
+                filledChip(allergen.displayName) { viewModel.toggle(allergen) }
+            }
+            ForEach(viewModel.customTerms, id: \.self) { term in
+                filledChip(term) { viewModel.removeCustomTerm(term) }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    /// Hazır öneriler için (çerçeveli, dolgusuz) kapsüller aynı sarmalayan akışta dizilir.
+    private var suggestionChipsFlow: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(suggestedCustomTerms, id: \.self) { term in
+                suggestionChip(term)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func filledChip(_ label: String, onRemove: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.footnote.bold())
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(hex: 0x2F7A57), in: Capsule())
+    }
+
+    private func suggestionChip(_ term: String) -> some View {
+        Button {
+            viewModel.addCustomTerm(term)
+        } label: {
+            Text("+ \(term)")
+                .font(.footnote.bold())
+                .foregroundStyle(Color(hex: 0x2F7A57))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .overlay(Capsule().stroke(Color(hex: 0x2F7A57), lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
     }
 
     private var noteCard: some View {
