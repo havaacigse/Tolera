@@ -46,9 +46,15 @@ final class HistoryViewModel {
     func load() {
         let userAllergens = profileRepository.loadAllergens()
         let customTerms = profileRepository.loadCustomTerms()
+        let strictAllergens = userAllergens.filter { profileRepository.severity(for: $0) == .strict }
 
         let rows = scanHistoryRepository.all().map { entry -> HistoryRow in
-            let result = recheckUseCase.execute(entry: entry, userAllergens: userAllergens, customTerms: customTerms)
+            let result = recheckUseCase.execute(
+                entry: entry,
+                userAllergens: userAllergens,
+                customTerms: customTerms,
+                strictAllergens: strictAllergens
+            )
             return HistoryRow(entry: entry, result: result, statusChanged: result.status != entry.snapshotStatus)
         }
 

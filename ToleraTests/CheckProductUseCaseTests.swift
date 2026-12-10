@@ -220,4 +220,24 @@ struct CheckProductUseCaseTests {
         #expect(result.matchedTraces == [.milk])
         #expect(result.matchedAllergens.isEmpty)
     }
+
+    // MARK: - Alerjen şiddeti (strict/sensitive)
+
+    /// Süt "ciddi alerji" (strict) olarak işaretlenmişse, eser miktar (mayContain) bile
+    /// güvenli değildir — temkinli ilke bu alerjen için en üst seviyede uygulanır.
+    @Test func strictAlerjendeEserMiktarUnsafeDoner() {
+        let product = makeProduct(ingredientsText: "fındık, süt içerebilir")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk], strictAllergens: [.milk])
+
+        #expect(result.status == .unsafe)
+    }
+
+    /// Süt "hassasiyet" (sensitive, varsayılan — strictAllergens boş) olarak işaretlenmişse
+    /// bugünkü davranış değişmez: eser miktar sadece dikkat (caution) sayılır.
+    @Test func sensitiveAlerjendeEserMiktarCautionDoner() {
+        let product = makeProduct(ingredientsText: "fındık, süt içerebilir")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .caution)
+    }
 }

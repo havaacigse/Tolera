@@ -14,7 +14,8 @@ enum WarningSentenceAllergenMerger {
     static func merge(
         result: ProductCheckResult,
         warningDetection: IngredientDetectionResult?,
-        userAllergens: Set<Allergen>
+        userAllergens: Set<Allergen>,
+        strictAllergens: Set<Allergen> = []
     ) -> ProductCheckResult {
         guard let warningDetection,
               !result.isCosmeticNotSupported,
@@ -38,14 +39,13 @@ enum WarningSentenceAllergenMerger {
             reasons[allergen] = warningDetection.reasons[allergen]
         }
 
-        let status: CheckStatus
-        if !mergedMatchedAllergens.isEmpty || !result.matchedCustomTerms.isEmpty {
-            status = .unsafe
-        } else if !mergedMatchedTraces.isEmpty {
-            status = .caution
-        } else {
-            status = result.status
-        }
+        let status = AllergenMatchStatusResolver.resolve(
+            matchedAllergens: mergedMatchedAllergens,
+            matchedTraces: mergedMatchedTraces,
+            matchedCustomTerms: result.matchedCustomTerms,
+            strictAllergens: strictAllergens,
+            fallback: result.status
+        )
 
         return ProductCheckResult(
             product: result.product,

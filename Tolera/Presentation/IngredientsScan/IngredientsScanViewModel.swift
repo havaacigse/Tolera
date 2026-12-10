@@ -101,6 +101,7 @@ final class IngredientsScanViewModel {
         let textToAnalyze = isShowingFullText ? fullRecognizedText : extractedText
         let userAllergens = profileRepository.loadAllergens()
         let customTerms = profileRepository.loadCustomTerms()
+        let strictAllergens = userAllergens.filter { profileRepository.severity(for: $0) == .strict }
         // `fullRecognizedText` (ham OCR metni) her zaman taranır — kullanıcı sadece
         // ayıklanmış metni (extractedText) düzenlese bile, başlık/besin tablosu dışında
         // kalan alerjen uyarıları kaçırılmasın.
@@ -113,7 +114,8 @@ final class IngredientsScanViewModel {
             brand: context?.brand,
             imageURL: context?.imageURL,
             categories: context?.categories ?? [],
-            fullRawText: fullRecognizedText
+            fullRawText: fullRecognizedText,
+            strictAllergens: strictAllergens
         )
 
         // Barkod biliniyorsa (barkod taramasından yönlendirildiyse) bu metin barkod

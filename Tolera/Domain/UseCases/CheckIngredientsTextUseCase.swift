@@ -36,7 +36,8 @@ struct CheckIngredientsTextUseCase {
         brand: String? = nil,
         imageURL: URL? = nil,
         categories: [String] = [],
-        fullRawText: String? = nil
+        fullRawText: String? = nil,
+        strictAllergens: Set<Allergen> = []
     ) -> ProductCheckResult {
         let cleanedText = OCRTextCleaner.clean(rawText)
         let product = Product(
@@ -53,14 +54,16 @@ struct CheckIngredientsTextUseCase {
         let result = checkProductUseCase.execute(
             product: product,
             userAllergens: userAllergens,
-            customTerms: customTerms
+            customTerms: customTerms,
+            strictAllergens: strictAllergens
         )
 
         let warningDetection = fullRawText.map(detector.detectWarningSentences)
         let mergedResult = WarningSentenceAllergenMerger.merge(
             result: result,
             warningDetection: warningDetection,
-            userAllergens: userAllergens
+            userAllergens: userAllergens,
+            strictAllergens: strictAllergens
         )
 
         return MissingIngredientsHeadingRule.apply(to: mergedResult, headingFound: headingFound)

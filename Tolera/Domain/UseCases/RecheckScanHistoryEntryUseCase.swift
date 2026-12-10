@@ -18,7 +18,8 @@ struct RecheckScanHistoryEntryUseCase {
     func execute(
         entry: ScanHistoryEntry,
         userAllergens: Set<Allergen>,
-        customTerms: [String] = []
+        customTerms: [String] = [],
+        strictAllergens: Set<Allergen> = []
     ) -> ProductCheckResult {
         let product = Product(
             barcode: entry.barcode ?? "",
@@ -35,7 +36,8 @@ struct RecheckScanHistoryEntryUseCase {
         let result = checkProductUseCase.execute(
             product: product,
             userAllergens: userAllergens,
-            customTerms: customTerms
+            customTerms: customTerms,
+            strictAllergens: strictAllergens
         )
 
         // `entry.rawText` varsa (OCR kaynaklı kayıt), başlık/besin tablosu penceresinin
@@ -45,7 +47,8 @@ struct RecheckScanHistoryEntryUseCase {
         let mergedResult = WarningSentenceAllergenMerger.merge(
             result: result,
             warningDetection: warningDetection,
-            userAllergens: userAllergens
+            userAllergens: userAllergens,
+            strictAllergens: strictAllergens
         )
 
         switch entry.source {

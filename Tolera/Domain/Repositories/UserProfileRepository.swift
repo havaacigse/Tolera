@@ -13,6 +13,12 @@ protocol UserProfileRepository {
     func loadCustomTerms() -> [String]
     func save(customTerms: [String])
 
+    /// Verilen alerjen için kullanıcının seçtiği şiddet. Hiç kayıt yoksa (ya da bu alerjen
+    /// haritada yoksa) `.strict` döner — temkinli ilke: bilinmeyen/eski bir alerjen için en
+    /// temkinli taraf seçilir.
+    func severity(for allergen: Allergen) -> AllergenSeverity
+    func save(severity: AllergenSeverity, for allergen: Allergen)
+
     /// Alerjenler, özel terimler, isim ve onboarding bayrağını siler ("Tüm verilerimi sil").
     func resetAll()
 }

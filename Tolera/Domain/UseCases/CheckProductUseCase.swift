@@ -12,7 +12,12 @@ struct CheckProductUseCase {
         self.customTermDetector = customTermDetector
     }
 
-    func execute(product: Product, userAllergens: Set<Allergen>, customTerms: [String] = []) -> ProductCheckResult {
+    func execute(
+        product: Product,
+        userAllergens: Set<Allergen>,
+        customTerms: [String] = [],
+        strictAllergens: Set<Allergen> = []
+    ) -> ProductCheckResult {
         // Kozmetik ürünler için alerjen analizi şimdilik desteklenmiyor (INCI listeleri ayrı bir iş).
         guard product.type != .cosmetic else {
             return ProductCheckResult(
@@ -87,16 +92,13 @@ struct CheckProductUseCase {
         let unknownDueToMissingOfficialData = noIngredientsText
         let unknownDueToUncheckedCustomTerms = !customTerms.isEmpty && noIngredientsText
 
-        let status: CheckStatus
-        if !matchedAllergens.isEmpty || !matchedCustomTerms.isEmpty {
-            status = .unsafe
-        } else if !matchedTraces.isEmpty {
-            status = .caution
-        } else if unknownDueToMissingOfficialData || unknownDueToUncheckedCustomTerms {
-            status = .unknown
-        } else {
-            status = .safe
-        }
+        let status = AllergenMatchStatusResolver.resolve(
+            matchedAllergens: matchedAllergens,
+            matchedTraces: matchedTraces,
+            matchedCustomTerms: matchedCustomTerms,
+            strictAllergens: strictAllergens,
+            fallback: (unknownDueToMissingOfficialData || unknownDueToUncheckedCustomTerms) ? .unknown : .safe
+        )
 
         // "Neden bu sonuç?" için: metinden gelen tetikleyen ifade varsa onu kullan,
         // yoksa bu alerjen OFF etiketinden gelmiş demektir.

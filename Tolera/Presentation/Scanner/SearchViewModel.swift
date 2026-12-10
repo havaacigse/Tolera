@@ -89,13 +89,14 @@ final class SearchViewModel {
 
         let userAllergens = profileRepository.loadAllergens()
         let customTerms = profileRepository.loadCustomTerms()
+        let strictAllergens = strictAllergens(from: userAllergens)
         let isProfileEmpty = userAllergens.isEmpty && customTerms.isEmpty
 
         // Barkod hafızasında (daha önce OCR ile okunup kaydedilmiş) bu barkod için kayıt
         // varsa, OFF'a hiç gidilmez; sonuç doğrudan o metinden üretilir.
         if let saved = savedIngredientsTextRepository.find(barcode: barcode) {
             savedIngredientsTextSource = saved
-            let checkResult = computeResult(from: saved, userAllergens: userAllergens, customTerms: customTerms)
+            let checkResult = computeResult(from: saved, userAllergens: userAllergens, customTerms: customTerms, strictAllergens: strictAllergens)
             result = checkResult
             isLoading = false
             // Hafıza yolu yönlendirmeye hiç girmez (Adım B'nin kapsamı sadece OFF yolu);
@@ -110,7 +111,8 @@ final class SearchViewModel {
                 let checkResult = checkProductUseCase.execute(
                     product: product,
                     userAllergens: userAllergens,
-                    customTerms: customTerms
+                    customTerms: customTerms,
+                    strictAllergens: strictAllergens
                 )
                 result = checkResult
                 isLoading = false
@@ -147,7 +149,8 @@ final class SearchViewModel {
                             for: product,
                             status: checkResult.status,
                             userAllergens: userAllergens,
-                            customTerms: customTerms
+                            customTerms: customTerms,
+                            strictAllergens: strictAllergens
                         )
                     }
                 }
@@ -237,7 +240,8 @@ final class SearchViewModel {
     private func computeResult(
         from saved: SavedIngredientsText,
         userAllergens: Set<Allergen>,
-        customTerms: [String]
+        customTerms: [String],
+        strictAllergens: Set<Allergen>
     ) -> ProductCheckResult {
         checkIngredientsTextUseCase.execute(
             rawText: saved.ingredientsText,
@@ -248,8 +252,15 @@ final class SearchViewModel {
             brand: saved.brand,
             imageURL: saved.imageURL,
             categories: saved.categories,
-            fullRawText: saved.rawText
+            fullRawText: saved.rawText,
+            strictAllergens: strictAllergens
         )
+    }
+
+    /// Verilen alerjenlerden profilde "ciddi alerji" (strict) işaretli olanlar — eser miktar
+    /// (mayContain) bile bu alerjenler için `.unsafe` sayılır (bkz. `AllergenMatchStatusResolver`).
+    private func strictAllergens(from allergens: Set<Allergen>) -> Set<Allergen> {
+        allergens.filter { profileRepository.severity(for: $0) == .strict }
     }
 
     /// "Yeniden fotoğrafla" ile hafızadaki metin güncellendiğinde çağrılır (bkz.
@@ -261,10 +272,12 @@ final class SearchViewModel {
     private func refreshResultFromMemory() {
         guard let saved = savedIngredientsTextRepository.find(barcode: barcode) else { return }
         savedIngredientsTextSource = saved
+        let userAllergens = profileRepository.loadAllergens()
         result = computeResult(
             from: saved,
-            userAllergens: profileRepository.loadAllergens(),
-            customTerms: profileRepository.loadCustomTerms()
+            userAllergens: userAllergens,
+            customTerms: profileRepository.loadCustomTerms(),
+            strictAllergens: strictAllergens(from: userAllergens)
         )
     }
 
@@ -310,7 +323,8 @@ final class SearchViewModel {
         for product: Product,
         status: CheckStatus,
         userAllergens: Set<Allergen>,
-        customTerms: [String]
+        customTerms: [String],
+        strictAllergens: Set<Allergen>
     ) async {
         isLoadingAlternatives = true
 
@@ -319,7 +333,8 @@ final class SearchViewModel {
                 for: product,
                 currentStatus: status,
                 userAllergens: userAllergens,
-                customTerms: customTerms
+                customTerms: customTerms,
+                strictAllergens: strictAllergens
             )
         } catch {
             alternativesLoadFailed = true

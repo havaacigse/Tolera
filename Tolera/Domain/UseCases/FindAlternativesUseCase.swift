@@ -45,7 +45,8 @@ struct FindAlternativesUseCase {
         for product: Product,
         currentStatus: CheckStatus,
         userAllergens: Set<Allergen>,
-        customTerms: [String]
+        customTerms: [String],
+        strictAllergens: Set<Allergen> = []
     ) async throws -> [Product] {
         // Sadece uygun olmayan sonuçlar için alternatif aranır; safe/unknown'da arama gereksizdir.
         guard currentStatus == .unsafe || currentStatus == .caution else { return [] }
@@ -72,6 +73,7 @@ struct FindAlternativesUseCase {
                 from: candidates,
                 userAllergens: userAllergens,
                 customTerms: customTerms,
+                strictAllergens: strictAllergens,
                 into: &alternatives,
                 seenBarcodes: &seenBarcodes
             )
@@ -93,6 +95,7 @@ struct FindAlternativesUseCase {
                     from: candidates,
                     userAllergens: userAllergens,
                     customTerms: customTerms,
+                    strictAllergens: strictAllergens,
                     into: &alternatives,
                     seenBarcodes: &seenBarcodes
                 )
@@ -109,6 +112,7 @@ struct FindAlternativesUseCase {
         from candidates: [Product],
         userAllergens: Set<Allergen>,
         customTerms: [String],
+        strictAllergens: Set<Allergen>,
         into alternatives: inout [Product],
         seenBarcodes: inout Set<String>
     ) {
@@ -122,7 +126,8 @@ struct FindAlternativesUseCase {
             let result = checkProductUseCase.execute(
                 product: candidate,
                 userAllergens: userAllergens,
-                customTerms: customTerms
+                customTerms: customTerms,
+                strictAllergens: strictAllergens
             )
             guard result.status == .safe else { continue }
 

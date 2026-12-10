@@ -33,6 +33,8 @@ struct IngredientsScanViewModelTests {
         func setOnboardingCompleted() {}
         func loadCustomTerms() -> [String] { [] }
         func save(customTerms: [String]) {}
+        func severity(for allergen: Allergen) -> AllergenSeverity { .sensitive }
+        func save(severity: AllergenSeverity, for allergen: Allergen) {}
         func resetAll() {}
     }
 

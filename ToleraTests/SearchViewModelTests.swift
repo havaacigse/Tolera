@@ -60,6 +60,8 @@ struct SearchViewModelTests {
         func setOnboardingCompleted() {}
         func loadCustomTerms() -> [String] { customTerms }
         func save(customTerms: [String]) { self.customTerms = customTerms }
+        func severity(for allergen: Allergen) -> AllergenSeverity { .sensitive }
+        func save(severity: AllergenSeverity, for allergen: Allergen) {}
         func resetAll() { allergens = []; customTerms = [] }
     }
 

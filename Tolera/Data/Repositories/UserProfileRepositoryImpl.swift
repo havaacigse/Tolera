@@ -5,6 +5,7 @@ final class UserProfileRepositoryImpl: UserProfileRepository {
     private static let nameKey = "user.name"
     private static let onboardingCompletedKey = "user.onboardingCompleted"
     private static let customTermsKey = "user.customTerms"
+    private static let allergenSeveritiesKey = "user.allergenSeverities"
 
     private let defaults: UserDefaults
 
@@ -62,10 +63,27 @@ final class UserProfileRepositoryImpl: UserProfileRepository {
         defaults.set(normalized, forKey: Self.customTermsKey)
     }
 
+    /// Anahtar yoksa ya da bu alerjen haritada yoksa `.strict` döner (temkinli ilke:
+    /// bilinmeyen/eski bir alerjen için en temkinli taraf seçilir).
+    func severity(for allergen: Allergen) -> AllergenSeverity {
+        let raw = defaults.dictionary(forKey: Self.allergenSeveritiesKey) as? [String: String] ?? [:]
+        guard let value = raw[allergen.rawValue], let severity = AllergenSeverity(rawValue: value) else {
+            return .strict
+        }
+        return severity
+    }
+
+    func save(severity: AllergenSeverity, for allergen: Allergen) {
+        var raw = defaults.dictionary(forKey: Self.allergenSeveritiesKey) as? [String: String] ?? [:]
+        raw[allergen.rawValue] = severity.rawValue
+        defaults.set(raw, forKey: Self.allergenSeveritiesKey)
+    }
+
     func resetAll() {
         defaults.removeObject(forKey: Self.allergensKey)
         defaults.removeObject(forKey: Self.customTermsKey)
         defaults.removeObject(forKey: Self.nameKey)
         defaults.removeObject(forKey: Self.onboardingCompletedKey)
+        defaults.removeObject(forKey: Self.allergenSeveritiesKey)
     }
 }

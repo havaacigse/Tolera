@@ -265,4 +265,27 @@ struct FindAlternativesUseCaseTests {
         #expect(repository.requestedTexts == ["mayonez"])
         #expect(result.map(\.barcode) == ["text-safe-1"])
     }
+
+    /// Süt strict (ciddi alerji) ise, adayın sütü sadece eser miktar (mayContain/traces)
+    /// olarak taşıması bile onu alternatif olarak elemeli — `CheckProductUseCase` strict
+    /// alerjende mayContain'i unsafe saydığından, bu otomatik devralınır.
+    @Test func strictAlerjendeEserMiktarTasiyanAdayAlternatifOlarakDonmez() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:biscuits"] = [
+            makeProduct(barcode: "trace-1", traces: [.milk], ingredientsText: "şeker, su"),
+            makeProduct(barcode: "safe-1", ingredientsText: "şeker, su")
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original")
+
+        let result = try await useCase.execute(
+            for: product,
+            currentStatus: .unsafe,
+            userAllergens: [.milk],
+            customTerms: [],
+            strictAllergens: [.milk]
+        )
+
+        #expect(result.map(\.barcode) == ["safe-1"])
+    }
 }

@@ -167,6 +167,26 @@ struct CheckIngredientsTextUseCaseTests {
         #expect(result.matchedAllergens.contains(.milk))
     }
 
+    /// Uyarı cümlesinden gelen eser miktar eşleşmesi de, alerjen strict işaretliyse unsafe
+    /// sayılır — `WarningSentenceAllergenMerger` kendi status hesabını `CheckProductUseCase`
+    /// ile aynı paylaşılan kurala (`AllergenMatchStatusResolver`) göre yapmalı.
+    @Test func uyariCumlesindenGelenEserMiktarStrictAlerjendeUnsafeDoner() {
+        let useCase = CheckIngredientsTextUseCase()
+        let fullRawText = "İçindekiler: şeker, kakao. Besin değerleri: Enerji 500 kcal. Alerjen uyarısı: Süt içerebilir."
+
+        let result = useCase.execute(
+            rawText: "şeker, kakao",
+            userAllergens: [.milk],
+            customTerms: [],
+            headingFound: true,
+            fullRawText: fullRawText,
+            strictAllergens: [.milk]
+        )
+
+        #expect(result.status == .unsafe)
+        #expect(result.matchedTraces.contains(.milk))
+    }
+
     /// `fullRawText` verilmezse (ör. barkod hafızasından yeniden hesaplama) uyarı taraması
     /// hiç yapılmaz — geriye dönük uyumluluk, davranış değişmez.
     @Test func fullRawTextVerilmezseUyariTaramasiYapilmaz() {

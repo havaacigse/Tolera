@@ -59,6 +59,8 @@ struct DeleteAllUserDataUseCaseTests {
         func setOnboardingCompleted() { onboardingCompleted = true }
         func loadCustomTerms() -> [String] { customTerms }
         func save(customTerms: [String]) { self.customTerms = customTerms }
+        func severity(for allergen: Allergen) -> AllergenSeverity { .sensitive }
+        func save(severity: AllergenSeverity, for allergen: Allergen) {}
 
         /// Gerçek `UserProfileRepositoryImpl.resetAll()`'ı taklit eder: `removeObject`
         /// (yani "hiç değer yok") davranışını, isim ve onboarding bayrağı için `nil`/`false`
