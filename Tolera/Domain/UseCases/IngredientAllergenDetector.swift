@@ -548,7 +548,12 @@ struct IngredientAllergenDetector {
         }
 
         for (allergen, keywords) in AllergenKeywords.keywordsByAllergen {
-            let searchText = searchText(for: allergen, in: normalized)
+            // Kabuklu deniz ürünü istisnaları ("kabuklu antep", "kabuklu fındık" ...) "antep"/"fındık"
+            // gibi kelimelere dayanıyor; bunlar normalized'da pistachio silme adımıyla zaten
+            // kaldırılmış olabilir (ör. "antep fıstığı"). Bu yüzden crustaceans için istisna
+            // ayıklaması ORİJİNAL text üzerinde yapılır, diğer alerjenler normalized'ı kullanır.
+            let base = allergen == .crustaceans ? text : normalized
+            let searchText = searchText(for: allergen, in: base)
             if keywords.contains(where: { TurkishWordMatcher.matchesWordStart(keyword: $0, in: searchText) }) {
                 found.insert(allergen)
             }

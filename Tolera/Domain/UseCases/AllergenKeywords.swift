@@ -34,7 +34,13 @@ enum AllergenKeywords {
     /// anahtar kelimesi kelime başı eşleşmesiyle bu ifadenin içinde de eşleşirdi.
     /// Genel `exceptions` listesine konamaz: o liste ifadeyi TÜM alerjenler için siler,
     /// sert kabuklu yemiş uyarısı da kaybolurdu. Tek başına "kabuklular" etkilenmez.
-    static let crustaceanOnlyExceptions = ["sert kabuklu"]
+    /// Tek başına "kabuklu" eklenince (aşağıda) aynı çakışma "kabuklu yemiş"/"kabuklu fındık"
+    /// gibi sert kabuklu yemiş ifadeleri için de oluştu; bu yüzden onlar da buraya eklendi.
+    static let crustaceanOnlyExceptions = [
+        "sert kabuklu", "kabuklu yemiş", "kabuklu yemis",
+        "kabuklu fındık", "kabuklu findik", "kabuklu fıstık", "kabuklu fistik",
+        "kabuklu antep", "kabuklu badem", "kabuklu ceviz"
+    ]
 
     /// Bitkisel sütler dairy değildir: "X sütü"/"X milk" kalıbında sadece süt kısmı
     /// silinir, X (badem, soya, hindistan cevizi vb.) kalır ki kendi alerjeni olarak
@@ -79,10 +85,13 @@ enum AllergenKeywords {
             // Ton balığının Türkçe adı; OFF verisinde sözlüğün kaçırdığı bulundu.
             "orkinos"
         ],
-        // "kabuklular": etiketlerde kabuklu deniz ürünleri için kısa ad. "sert kabuklular"
-        // içindeki eşleşmesi `crustaceanOnlyExceptions` ile engellenir.
-        .crustaceans: ["karides", "yengeç", "yengec", "ıstakoz", "kerevit", "shrimp", "crab", "kabuklular"],
-        .molluscs: ["midye", "kalamar", "ahtapot", "ahtapod", "istiridye", "mussel", "squid"],
+        // "kabuklular"/"kabuklu"/"kabuklu deniz ürün": etiketlerde kabuklu deniz ürünleri için
+        // kısa ad, bazen tür belirtilmeden tek başına "kabuklu" olarak da geçer (ör. "balık,
+        // kabuklu, yumuşakçalar içerebilir"). "sert kabuklular"/"kabuklu yemiş"/"kabuklu fındık"
+        // gibi sert kabuklu yemiş ifadeleri içindeki eşleşmesi `crustaceanOnlyExceptions` ile engellenir.
+        .crustaceans: ["karides", "yengeç", "yengec", "ıstakoz", "kerevit", "shrimp", "crab", "kabuklular", "kabuklu", "kabuklu deniz ürün"],
+        // "yumuşakça"/"yumusakca": tür belirtilmeden geçen genel ifade (ör. "yumuşakçalar içerebilir").
+        .molluscs: ["midye", "kalamar", "ahtapot", "ahtapod", "istiridye", "mussel", "squid", "yumuşakça", "yumusakca"],
         .peanuts: ["yer fıstığı", "yerfıstığı", "fıstık", "peanut"],
         .nuts: [
             "fındık", "fındığ", "badem", "ceviz", "kaju", "pikan", "makadamya",

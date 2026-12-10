@@ -747,6 +747,46 @@ struct IngredientAllergenDetectorTests {
         #expect(!result.mayContain.contains(.crustaceans))
     }
 
+    // MARK: - Tek başına "kabuklu" ve "yumuşakça(lar)" (market etiketi: "balık, kabuklu,
+    // yumuşakçalar içerebilir" gibi tür belirtilmeden geçen genel ifadeler)
+
+    @Test("\"Eser miktarda balık, kabuklu, yumuşakçalar içerebilir.\" → balık, kabuklu deniz, yumuşakça mayContain")
+    func traceFishCrustaceansMolluscsListIsDetected() {
+        let result = detector.detect(in: "Eser miktarda balık, kabuklu, yumuşakçalar içerebilir.")
+        #expect(result.mayContain == [.fish, .crustaceans, .molluscs])
+        #expect(result.contains.isEmpty)
+    }
+
+    @Test("\"Kabuklu deniz ürünleri içerebilir.\" → kabuklu deniz mayContain")
+    func traceKabukluDenizUrunleriIsDetectedAsCrustaceans() {
+        let result = detector.detect(in: "Kabuklu deniz ürünleri içerebilir.")
+        #expect(result.mayContain.contains(.crustaceans))
+        #expect(!result.contains.contains(.crustaceans))
+    }
+
+    @Test("\"Kabuklu fındık, şeker\" sert kabuklu yemiştir, kabuklu deniz ürünü sayılmaz")
+    func kabukluFindikIsNutsNotCrustaceans() {
+        let result = detector.detect(in: "Kabuklu fındık, şeker")
+        #expect(result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"kabuklu antep fıstığı\" sert kabuklu yemiştir, kabuklu deniz ürünü sayılmaz")
+    func kabukluAntepFistigiIsNutsNotCrustaceans() {
+        let result = detector.detect(in: "kabuklu antep fıstığı")
+        #expect(result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"yumusakcalar icerebilir\" (Türkçe karaktersiz) yumuşakça mayContain")
+    func yumusakcalarAsciiIsDetectedAsMolluscsTrace() {
+        let result = detector.detect(in: "yumusakcalar icerebilir")
+        #expect(result.mayContain.contains(.molluscs))
+        #expect(!result.contains.contains(.molluscs))
+    }
+
     // MARK: - Tesis/hat çapraz bulaşma ifadeleri (detect(in:) — OFF yolu)
 
     @Test("\"Buğday unu, süt tozu. Fındık işlenen tesiste üretilmiştir.\" → gluten ve süt contains, fındık mayContain")
