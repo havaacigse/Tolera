@@ -285,7 +285,46 @@ struct IngredientAllergenDetector {
             normalized = normalized.replacingOccurrences(of: keyword, with: " ")
         }
 
+        // Kaynağı/içeriği belirtilmeyen çikolata: kelimenin hemen ardından (boşluk hariç)
+        // kendi içeriğini açan bir parantez/köşeli parantez YOKSA ve bir aroma ifadesi
+        // DEĞİLSE, süt için her zaman eser miktar (mayContain) — asla içerik. Süt zaten başka
+        // bir ifadeyle (ör. "sütlü") içerik (contains) ise `combine()`'daki
+        // "mayContain.subtract(contains)" kuralı içerik sonucunu korur (CLAUDE.md: contains >
+        // mayContain). İçeriği parantezle verilmiş bir çikolata ("çikolata [şeker, kakao
+        // yağı...]") bu kurala girmez; mevcut tarama o içeriğe normal şekilde bakar.
+        if let keyword = unspecifiedChocolateKeyword(in: normalized) {
+            forcedTrace.insert(.milk)
+            if forcedTraceReasons[.milk] == nil {
+                forcedTraceReasons[.milk] = keyword
+            }
+        }
+
         return (normalized, forcedTrace, forcedTraceReasons)
+    }
+
+    /// `text` içinde kaynağı/içeriği belirtilmeyen bir "çikolata" geçişi varsa eşleşen anahtar
+    /// kelimeyi döndürür (yoksa nil). Her geçiş için: kelime başı eşleşmesi mi (önceki
+    /// karakter harf değilse), hemen ardından (baştaki boşluklar atlanarak) "(" veya "["
+    /// geliyorsa (içerik parantezle açılmış) veya "aroma" ile başlıyorsa (gerçek içerik değil)
+    /// bu geçiş kurala girmez.
+    private func unspecifiedChocolateKeyword(in text: String) -> String? {
+        for keyword in AllergenKeywords.unspecifiedChocolateWords {
+            var searchRange = text.startIndex..<text.endIndex
+            while let found = text.range(of: keyword, range: searchRange) {
+                let precededByLetter = found.lowerBound > text.startIndex
+                    && text[text.index(before: found.lowerBound)].isLetter
+                if !precededByLetter {
+                    let rest = text[found.upperBound...].drop { $0 == " " }
+                    let isFlavoring = AllergenKeywords.chocolateFlavoringWords.contains { rest.hasPrefix($0) }
+                    let hasOwnBreakdown = rest.first == "(" || rest.first == "["
+                    if !isFlavoring && !hasOwnBreakdown {
+                        return keyword
+                    }
+                }
+                searchRange = found.upperBound..<text.endIndex
+            }
+        }
+        return nil
     }
 
     /// Temizlenmiş parçayı sınıflandırır: başlangıç ifadesi varsa öncesi/sonrasına göre,

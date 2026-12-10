@@ -3,7 +3,7 @@ import Foundation
 final class ProductRepositoryImpl: ProductRepository {
     // search-a-licious ingredients_text/allergens_tags gibi alanları güvenilir döndürmez;
     // bu yüzden aramadan en fazla bu kadar aday için tam ürün detayı (ayrı istek) çekilir.
-    private static let maxCandidateDetailFetches = 10
+    private static let maxCandidateDetailFetches = 20
     private static let searchPageSize = 20
     // OFF'un dakikalık istek sınırını zorlamamak için detay istekleri aynı anda en fazla
     // bu kadar paralel yapılır.
@@ -13,8 +13,9 @@ final class ProductRepositoryImpl: ProductRepository {
     private let beautyService: OpenFoodFactsService
     private let searchService: OpenFoodFactsSearchService
 
-    // Aynı kategori için oturum boyunca tekrar arama yapılmasın diye bellekte önbelleklenir.
+    // Aynı kategori/metin için oturum boyunca tekrar arama yapılmasın diye bellekte önbelleklenir.
     private var categoryCache: [String: [Product]] = [:]
+    private var textSearchCache: [String: [Product]] = [:]
 
     init(
         foodService: OpenFoodFactsService = OpenFoodFactsService(),
@@ -43,24 +44,48 @@ final class ProductRepositoryImpl: ProductRepository {
     }
 
     func products(inCategory category: String, excludingBarcode barcode: String) async throws -> [Product] {
-        let candidates = try await cachedCandidates(forCategory: category)
+        let candidates = try await cachedCandidates(forCategory: category, excludingBarcode: barcode)
+        return candidates.filter { $0.barcode != barcode }
+    }
+
+    func products(matchingText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+        let candidates = try await cachedCandidates(forText: text, excludingBarcode: barcode)
         return candidates.filter { $0.barcode != barcode }
     }
 
     /// Verilen kategori daha önce aranmadıysa arayıp sonucu önbelleğe alır; aranmışsa
     /// doğrudan önbellekten döner (ağ isteği yapılmaz).
-    private func cachedCandidates(forCategory category: String) async throws -> [Product] {
+    private func cachedCandidates(forCategory category: String, excludingBarcode barcode: String) async throws -> [Product] {
         if let cached = categoryCache[category] {
             return cached
         }
 
         let barcodes = try await searchService.searchBarcodes(category: category, pageSize: Self.searchPageSize)
-        let candidateBarcodes = Array(barcodes.prefix(Self.maxCandidateDetailFetches))
-
-        let candidates = await fetchProductDetails(forBarcodes: candidateBarcodes)
+        let candidates = await fetchCandidateDetails(forBarcodes: barcodes, excludingBarcode: barcode)
 
         categoryCache[category] = candidates
         return candidates
+    }
+
+    /// Aynı desende, metin araması için (bkz. `cachedCandidates(forCategory:excludingBarcode:)`).
+    private func cachedCandidates(forText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+        if let cached = textSearchCache[text] {
+            return cached
+        }
+
+        let barcodes = try await searchService.searchBarcodes(text: text, pageSize: Self.searchPageSize)
+        let candidates = await fetchCandidateDetails(forBarcodes: barcodes, excludingBarcode: barcode)
+
+        textSearchCache[text] = candidates
+        return candidates
+    }
+
+    /// Taranan ürünün KENDİ barkodunu tam detayını çekmeden ÖNCE eler (aksi halde sınırlı
+    /// `maxCandidateDetailFetches` hakkının biri, sonunda zaten elenecek bu barkoda boşa
+    /// harcanırdı), sonra en fazla bu kadarının tam detayını çeker.
+    private func fetchCandidateDetails(forBarcodes barcodes: [String], excludingBarcode barcode: String) async -> [Product] {
+        let candidateBarcodes = Array(barcodes.filter { $0 != barcode }.prefix(Self.maxCandidateDetailFetches))
+        return await fetchProductDetails(forBarcodes: candidateBarcodes)
     }
 
     /// Aday barkodların tam ürün detayını en fazla `maxConcurrentDetailFetches` eşzamanlı

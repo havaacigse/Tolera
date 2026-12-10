@@ -449,7 +449,7 @@ struct SearchView: View {
                     .foregroundStyle(.secondary)
             } else if let alternatives = viewModel.alternatives {
                 if alternatives.isEmpty {
-                    Text("Bu kategoride senin için uygun ve içerik bilgisi olan bir alternatif bulamadık.")
+                    Text("Bu ürün için alternatif bulunamadı.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {

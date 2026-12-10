@@ -7,7 +7,9 @@ struct FindAlternativesUseCaseTests {
     private final class MockProductRepository: ProductRepository, @unchecked Sendable {
         var categoryResults: [String: [Product]] = [:]
         var categoryErrors: [String: Error] = [:]
+        var textResults: [String: [Product]] = [:]
         private(set) var requestedCategories: [String] = []
+        private(set) var requestedTexts: [String] = []
 
         func product(barcode: String) async throws -> Product {
             throw ProductError.notFound
@@ -20,10 +22,17 @@ struct FindAlternativesUseCaseTests {
             }
             return categoryResults[category] ?? []
         }
+
+        func products(matchingText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+            requestedTexts.append(text)
+            return textResults[text] ?? []
+        }
     }
 
     private func makeProduct(
         barcode: String,
+        name: String? = nil,
+        brand: String? = "Marka",
         allergens: Set<Allergen> = [],
         traces: Set<Allergen> = [],
         ingredientsText: String? = "su, şeker",
@@ -31,8 +40,8 @@ struct FindAlternativesUseCaseTests {
     ) -> Product {
         Product(
             barcode: barcode,
-            name: "Ürün \(barcode)",
-            brand: "Marka",
+            name: name ?? "Ürün \(barcode)",
+            brand: brand,
             imageURL: nil,
             ingredientsText: ingredientsText,
             allergens: allergens,
@@ -129,32 +138,34 @@ struct FindAlternativesUseCaseTests {
         repository.categoryResults["en:biscuits"] = [
             makeProduct(barcode: "safe-1", ingredientsText: "şeker, su")
         ]
-        repository.categoryResults["en:snacks"] = [
+        repository.categoryResults["en:biscuits-and-cakes"] = [
             makeProduct(barcode: "safe-2", ingredientsText: "şeker, su"),
             makeProduct(barcode: "safe-3", ingredientsText: "şeker, su")
         ]
         let useCase = FindAlternativesUseCase(productRepository: repository)
-        let product = makeProduct(barcode: "original", categories: ["en:snacks", "en:biscuits"])
+        let product = makeProduct(barcode: "original", categories: ["en:biscuits-and-cakes", "en:biscuits"])
 
         let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
 
         #expect(Set(result.map(\.barcode)) == ["safe-1", "safe-2", "safe-3"])
-        #expect(repository.requestedCategories == ["en:biscuits", "en:snacks"])
+        #expect(repository.requestedCategories == ["en:biscuits", "en:biscuits-and-cakes"])
     }
 
     @Test func enFazlaIkiUstSeviyeyeCikar() async throws {
         let repository = MockProductRepository()
         // Hiçbir kategoride yeterli sonuç yok; en fazla 3 kategori (en spesifik + 2 üst) denenmeli.
+        // "en:foods" (4. seviye) hem derinlik sınırı hem de geniş-kategori listesi yüzünden
+        // hiç denenmemeli.
         let useCase = FindAlternativesUseCase(productRepository: repository)
         let product = makeProduct(
             barcode: "original",
-            categories: ["en:foods", "en:snacks", "en:sweet-snacks", "en:biscuits"]
+            categories: ["en:foods", "en:cakes", "en:biscuits-and-cakes", "en:biscuits"]
         )
 
         let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [], customTerms: [])
 
         #expect(result.isEmpty)
-        #expect(repository.requestedCategories == ["en:biscuits", "en:sweet-snacks", "en:snacks"])
+        #expect(repository.requestedCategories == ["en:biscuits", "en:biscuits-and-cakes", "en:cakes"])
     }
 
     @Test func tumKategorilerAgHatasiVerirseHataFirlatir() async {
@@ -172,14 +183,86 @@ struct FindAlternativesUseCaseTests {
     @Test func birKategoriBasarisizOlsaDaDigeriBasariliysaHataFirlatmaz() async throws {
         let repository = MockProductRepository()
         repository.categoryErrors["en:biscuits"] = MockNetworkError()
-        repository.categoryResults["en:snacks"] = [
+        repository.categoryResults["en:biscuits-and-cakes"] = [
             makeProduct(barcode: "safe-1", ingredientsText: "şeker, su")
         ]
         let useCase = FindAlternativesUseCase(productRepository: repository)
-        let product = makeProduct(barcode: "original", categories: ["en:snacks", "en:biscuits"])
+        let product = makeProduct(barcode: "original", categories: ["en:biscuits-and-cakes", "en:biscuits"])
 
         let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
 
         #expect(result.map(\.barcode) == ["safe-1"])
+    }
+
+    // MARK: - 1) Ürün adı boş/sadece boşluklu aday dönmez
+
+    @Test func urunAdiBosVeyaSadeceBosluklOlanAdaylarAlternatifOlarakDonmez() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:biscuits"] = [
+            makeProduct(barcode: "blank-1", name: "   ", ingredientsText: "şeker, su"),
+            makeProduct(barcode: "blank-2", name: "", ingredientsText: "şeker, su"),
+            makeProduct(barcode: "safe-1", ingredientsText: "şeker, su")
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original")
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(result.map(\.barcode) == ["safe-1"])
+    }
+
+    // MARK: - 3) Belirli geniş kategorilere asla çıkılmaz
+
+    @Test func belirliGenisKategorilereAslaCikilmaz() async throws {
+        let repository = MockProductRepository()
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        // En spesifik "en:biscuits"; normalde 2 üst seviyeye çıkılırdı ("en:snacks", "en:foods")
+        // ama ikisi de hariç tutulan geniş kategori listesinde.
+        let product = makeProduct(
+            barcode: "original",
+            categories: ["en:groceries", "en:foods", "en:snacks", "en:biscuits"]
+        )
+
+        _ = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [], customTerms: [])
+
+        #expect(repository.requestedCategories == ["en:biscuits"])
+    }
+
+    // MARK: - 5) Kategori yoksa/sonuç çıkmadıysa isim tabanlı yedek arama
+
+    @Test func kategoriYoksaIsimdekiSonAnlamliKelimeyleYedekAramaYapilir() async throws {
+        let repository = MockProductRepository()
+        repository.textResults["mayonez"] = [
+            makeProduct(barcode: "text-safe-1", ingredientsText: "şeker, su")
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original", name: "Tat Mayonez", brand: "Tat", categories: [])
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(repository.requestedTexts == ["mayonez"])
+        #expect(result.map(\.barcode) == ["text-safe-1"])
+    }
+
+    @Test func kategorilerdenHicAlternatifCikmazsaIsimTabanliYedekAramaYapilir() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:biscuits"] = [
+            makeProduct(barcode: "unsafe-1", allergens: [.milk], ingredientsText: "süt")
+        ]
+        repository.textResults["mayonez"] = [
+            makeProduct(barcode: "text-safe-1", ingredientsText: "şeker, su")
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(
+            barcode: "original",
+            name: "Tat Mayonez",
+            brand: "Tat",
+            categories: ["en:biscuits"]
+        )
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(repository.requestedTexts == ["mayonez"])
+        #expect(result.map(\.barcode) == ["text-safe-1"])
     }
 }

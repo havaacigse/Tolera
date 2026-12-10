@@ -19,6 +19,10 @@ struct SearchViewModelTests {
         func products(inCategory category: String, excludingBarcode barcode: String) async throws -> [Product] {
             []
         }
+
+        func products(matchingText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+            []
+        }
     }
 
     private final class MockSavedIngredientsTextRepository: SavedIngredientsTextRepository, @unchecked Sendable {

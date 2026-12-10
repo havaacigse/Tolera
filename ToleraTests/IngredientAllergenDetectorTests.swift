@@ -141,7 +141,10 @@ struct IngredientAllergenDetectorTests {
     func bareFistikliDetectsPeanuts() {
         let result = detector.detect(in: "fıstıklı çikolata")
         #expect(result.contains == [.peanuts])
-        #expect(result.mayContain.isEmpty)
+        // "çikolata" burada kaynağı/içeriği belirtilmemiş: süt mayContain sayılır
+        // (bkz. unspecifiedChocolateKeyword) — testin asıl amacı olan yer fıstığı/peanuts
+        // ayrımını etkilemez.
+        #expect(result.mayContain == [.milk])
     }
 
     // MARK: - Eser miktar (trace) cümle ayrımı
@@ -778,5 +781,42 @@ struct IngredientAllergenDetectorTests {
     func facilityTraceDoesNotApplyWhenClauseAlsoAssertsIcerir() {
         let result = detector.detect(in: "Süt içerir ve aynı tesiste fındık işlenmektedir")
         #expect(result.contains.contains(.milk))
+    }
+
+    // MARK: - Kaynağı belirtilmeyen çikolata → süt eser miktar (mayContain)
+
+    @Test("\"Yulaf ezmesi, fıstık ezmesi, badem, damla çikolata\" → içeriği açılmamış çikolata nedeniyle süt mayContain")
+    func unspecifiedChocolateWithoutBreakdownIsMilkMayContain() {
+        let result = detector.detect(in: "Yulaf ezmesi, fıstık ezmesi, badem, damla çikolata")
+        #expect(result.mayContain.contains(.milk))
+        #expect(!result.contains.contains(.milk))
+    }
+
+    @Test("İçeriği köşeli parantezle açılmış \"Bitter çikolata [şeker, kakao kitlesi, kakao yağı, emülgatör (ayçiçek lesitini)]\" → süt yok")
+    func chocolateWithBracketedBreakdownHasNoMilk() {
+        let result = detector.detect(in: "Bitter çikolata [şeker, kakao kitlesi, kakao yağı, emülgatör (ayçiçek lesitini)]")
+        #expect(!result.contains.contains(.milk))
+        #expect(!result.mayContain.contains(.milk))
+    }
+
+    @Test("\"Sütlü çikolata, şeker\" → süt contains (contains kazanır, mayContain'e düşmez)")
+    func sutluChocolatePhraseKeepsMilkAsContains() {
+        let result = detector.detect(in: "Sütlü çikolata, şeker")
+        #expect(result.contains == [.milk])
+        #expect(result.mayContain.isEmpty)
+    }
+
+    @Test("\"Çikolata aroması, şeker\" → aroma gerçek çikolata içeriği değildir, süt yok")
+    func chocolateFlavoringDoesNotTriggerMilkTrace() {
+        let result = detector.detect(in: "Çikolata aroması, şeker")
+        #expect(!result.contains.contains(.milk))
+        #expect(!result.mayContain.contains(.milk))
+    }
+
+    @Test("\"Bitter çikolata, şeker\" → içeriği açılmamış çikolata nedeniyle süt mayContain")
+    func bitterChocolateWithoutBreakdownIsMilkMayContain() {
+        let result = detector.detect(in: "Bitter çikolata, şeker")
+        #expect(result.mayContain.contains(.milk))
+        #expect(!result.contains.contains(.milk))
     }
 }

@@ -18,12 +18,25 @@ final class OpenFoodFactsSearchService {
     /// Bu filtre, detay isteklerini boşa harcamamak için içindekiler metni olmayan
     /// ürünleri daha arama aşamasında eler (sonra zaten `unknown` sayılıp önerilmeyeceklerdi).
     func searchBarcodes(category: String, pageSize: Int) async throws -> [String] {
+        try await search(
+            query: "countries:\"en:turkey\" AND categories:\"\(category)\" AND states:\"en:ingredients-completed\"",
+            pageSize: pageSize
+        )
+    }
+
+    /// Kategori yoksa veya kategorilerden hiç güvenli alternatif çıkmadıysa, ürün adındaki
+    /// (marka hariç) son anlamlı kelimeyle serbest metin araması yapar.
+    func searchBarcodes(text: String, pageSize: Int) async throws -> [String] {
+        try await search(
+            query: "\(text) AND countries:\"en:turkey\" AND states:\"en:ingredients-completed\"",
+            pageSize: pageSize
+        )
+    }
+
+    private func search(query: String, pageSize: Int) async throws -> [String] {
         var components = URLComponents(string: baseURL + "/search")
         components?.queryItems = [
-            URLQueryItem(
-                name: "q",
-                value: "countries:\"en:turkey\" AND categories:\"\(category)\" AND states:\"en:ingredients-completed\""
-            ),
+            URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "page_size", value: String(pageSize)),
             URLQueryItem(name: "sort_by", value: "popularity_key"),
             URLQueryItem(name: "fields", value: "code")

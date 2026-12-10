@@ -196,6 +196,20 @@ enum AllergenKeywords {
     /// `keywordsByAllergen[.soybeans]`).
     static let unspecifiedSourceLecithinKeywords = ["lesitin", "e322", "e 322"]
 
+    /// Kaynağı/içeriği belirtilmeyen çikolata ("damla çikolata", "bitter çikolata",
+    /// "çikolatalı" vb.): kelimenin hemen ardından (boşluk hariç) kendi içeriğini açan bir
+    /// parantez/köşeli parantez YOKSA, bu çoğunlukla sütlü çikolatadır (süt tozu/kazein
+    /// içerir) ama metin bunu açmıyorsa kesin değildir — bu yüzden süt her zaman eser miktar
+    /// (mayContain) sayılır, asla doğrudan içerik (contains) değil. Türkçe karaktersiz yazım
+    /// ("cikolata") da kapsanır. İçeriği parantezle verilmiş bir çikolata ("çikolata [şeker,
+    /// kakao yağı...]") bu kurala hiç girmez, mevcut tarama o içeriğe normal şekilde bakar.
+    static let unspecifiedChocolateWords = ["çikolata", "cikolata"]
+
+    /// "Çikolata aroması"/"çikolata aroma vericisi" gerçek çikolata İÇERİĞİ değildir (sadece
+    /// tat/koku vericisi) — bu yüzden `unspecifiedChocolateWords` kuralına girmez. "kakao"
+    /// ayrı bir kelime olduğu için zaten bu kurala hiç girmiyor.
+    static let chocolateFlavoringWords = ["aroma"]
+
     /// Kısa metinlerde dil tespiti için: bunlardan en az biri geçmeli, yoksa metin
     /// Türkçe/İngilizce dışında bir dil olarak kabul edilir (bkz. `isSupportedLanguage`).
     static let commonGenericIngredientWords = [

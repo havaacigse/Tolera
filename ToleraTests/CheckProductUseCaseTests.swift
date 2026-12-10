@@ -208,4 +208,16 @@ struct CheckProductUseCaseTests {
         #expect(result.matchedTraces == [.milk])
         #expect(result.matchedAllergens.isEmpty)
     }
+
+    /// Kaynağı belirtilmeyen "damla çikolata" (içeriği parantezle açılmamış) süt için eser
+    /// miktar (mayContain) sayılır — çoğu paketli üründe sütlü çikolatadır ama OFF metni bunu
+    /// açmıyorsa kesin değildir, bu yüzden doğrudan içerik (unsafe) değil caution olmalı.
+    @Test func kaynagiBelirtilmeyenCikolataSutIcinCautionDoner() {
+        let product = makeProduct(ingredientsText: "Yulaf ezmesi, fıstık ezmesi, badem, damla çikolata")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .caution)
+        #expect(result.matchedTraces == [.milk])
+        #expect(result.matchedAllergens.isEmpty)
+    }
 }
