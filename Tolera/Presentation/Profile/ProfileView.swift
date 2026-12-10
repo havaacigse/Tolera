@@ -4,6 +4,9 @@ import SwiftUI
 struct ProfileView: View {
     @State private var viewModel: ProfileViewModel
     @State private var newCustomTerm = ""
+    /// Hangi alerjenin şiddet segmenti (Ciddi alerji/Hassasiyet) açık gösteriliyor. Sadece
+    /// bu ekranın görsel durumu; profille birlikte saklanmaz, ekran her açıldığında boşalır.
+    @State private var expandedAllergens: Set<Allergen> = []
     let onAllDataDeleted: () -> Void
 
     init(viewModel: ProfileViewModel, onAllDataDeleted: @escaping () -> Void) {
@@ -36,12 +39,23 @@ struct ProfileView: View {
 
                 Section {
                     ForEach(Allergen.allCases) { allergen in
-                        Button {
-                            viewModel.toggle(allergen)
-                        } label: {
-                            allergenRow(allergen)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                if viewModel.isSelected(allergen) {
+                                    toggleExpanded(allergen)
+                                } else {
+                                    viewModel.toggle(allergen)
+                                    expandedAllergens.insert(allergen)
+                                }
+                            } label: {
+                                allergenRow(allergen)
+                            }
+                            .buttonStyle(.plain)
+
+                            if viewModel.isSelected(allergen), expandedAllergens.contains(allergen) {
+                                severitySegment(for: allergen)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                 } header: {
                     Text("Alerjenler")
@@ -127,6 +141,7 @@ struct ProfileView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
             }
+            .buttonStyle(.plain)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
@@ -173,7 +188,7 @@ struct ProfileView: View {
 
             if isSelected {
                 HStack(spacing: 4) {
-                    Text("Kaçınıyorum")
+                    Text(viewModel.severity(for: allergen) == .strict ? "Ciddi" : "Hassasiyet")
                     Image(systemName: "checkmark")
                 }
                 .font(.caption.bold())
@@ -181,6 +196,36 @@ struct ProfileView: View {
             }
         }
         .contentShape(Rectangle())
+    }
+
+    private func toggleExpanded(_ allergen: Allergen) {
+        if expandedAllergens.contains(allergen) {
+            expandedAllergens.remove(allergen)
+        } else {
+            expandedAllergens.insert(allergen)
+        }
+    }
+
+    /// Seçili bir alerjenin satırı altında açılan şiddet seçici: "Ciddi alerji" (varsayılan)
+    /// seçiliyse eser miktar ("bulunabilir") ifadeleri de uygun değil sayılır; "Hassasiyet"
+    /// bugünkü (önceki) davranışı korur — sadece dikkat (caution) sayılır.
+    private func severitySegment(for allergen: Allergen) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("", selection: Binding(
+                get: { viewModel.severity(for: allergen) },
+                set: { viewModel.setSeverity($0, for: allergen) }
+            )) {
+                Text("Ciddi alerji").tag(AllergenSeverity.strict)
+                Text("Hassasiyet").tag(AllergenSeverity.sensitive)
+            }
+            .pickerStyle(.segmented)
+
+            Text("Ciddi alerjide \"bulunabilir\" ifadeleri de uygun değil sayılır.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
     }
 
     /// `ProductResultView`'daki "Neden bu sonuç?" listesinde AYNI simgeler kullanılsın diye

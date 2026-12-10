@@ -70,10 +70,7 @@ struct ProductResultView: View {
 
         switch result.status {
         case .unsafe:
-            let names = (result.matchedAllergens.map(\.displayName) + result.matchedCustomTerms)
-                .sorted()
-                .joined(separator: ", ")
-            return ("exclamationmark.octagon.fill", "Uygun değil", "\(names) içeriyor", .red)
+            return ("exclamationmark.octagon.fill", "Uygun değil", ProductResultFormatting.unsafeReasonText(for: result), .red)
         case .caution:
             let names = result.matchedTraces.map(\.displayName).sorted().joined(separator: ", ")
             return ("exclamationmark.triangle.fill", "Dikkat", "Eser miktarda \(names) içerebilir", .orange)

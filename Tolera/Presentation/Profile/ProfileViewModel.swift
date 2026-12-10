@@ -49,6 +49,15 @@ final class ProfileViewModel {
         name = repository.loadName() ?? ""
     }
 
+    func severity(for allergen: Allergen) -> AllergenSeverity {
+        repository.severity(for: allergen)
+    }
+
+    func setSeverity(_ severity: AllergenSeverity, for allergen: Allergen) {
+        repository.save(severity: severity, for: allergen)
+        onProfileChanged?()
+    }
+
     func addCustomTerm(_ term: String) {
         guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         customTerms.append(term)
