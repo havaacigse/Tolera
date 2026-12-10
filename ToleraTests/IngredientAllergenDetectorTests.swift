@@ -787,6 +787,41 @@ struct IngredientAllergenDetectorTests {
         #expect(!result.contains.contains(.molluscs))
     }
 
+    @Test("\"kabuklu susamdan tahin\" susam yakalanır, kabuklu deniz ürünü sayılmaz")
+    func kabukluSusamdanTahinIsSesameNotCrustaceans() {
+        let result = detector.detect(in: "kabuklu susamdan tahin")
+        #expect(result.contains.contains(.sesame))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"iz miktarda kabuklu kuruyemiş, susam\" kabuklu deniz ürünü sayılmaz; sert kabuklu ve susam tespiti değişmez")
+    func kabukluKuruyemisIsNotCrustaceansAndDoesNotAffectOtherAllergens() {
+        let result = detector.detect(in: "iz miktarda kabuklu kuruyemiş, susam")
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+        #expect(!result.contains.contains(.nuts))
+        #expect(result.contains.contains(.sesame))
+    }
+
+    @Test("\"sert kabuklu meyveler ve yer kabuklu meyveler içerebilir\" sert kabuklu yemiştir (\"yer\" belirsizliği yüzünden contains sayılır), kabuklu deniz ürünü sayılmaz")
+    func sertKabukluAndYerKabukluMeyvelerIsNutsNotCrustaceans() {
+        // "yer" kelimesi bağlaç/kategori kelimesi listelerinde yok; bu ayrı belirsizlik
+        // kontrolü (hasUnaccountedWord) yüzünden tüm cümle temkinli ilkeyle contains sayılıyor
+        // (mayContain değil) — crustaceanOnlyExceptions'ı etkilemez, davranış bilerek değiştirilmedi.
+        let result = detector.detect(in: "sert kabuklu meyveler ve yer kabuklu meyveler içerebilir")
+        #expect(result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"balık, kabuklu, yumuşakçalar içerebilir\" → kabuklu deniz mayContain (önceki düzeltme bozulmamalı)")
+    func balikKabukluYumusakcalarRegressionStillDetectsCrustaceans() {
+        let result = detector.detect(in: "balık, kabuklu, yumuşakçalar içerebilir")
+        #expect(result.mayContain.contains(.crustaceans))
+        #expect(!result.contains.contains(.crustaceans))
+    }
+
     // MARK: - Tesis/hat çapraz bulaşma ifadeleri (detect(in:) — OFF yolu)
 
     @Test("\"Buğday unu, süt tozu. Fındık işlenen tesiste üretilmiştir.\" → gluten ve süt contains, fındık mayContain")

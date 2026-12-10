@@ -39,7 +39,8 @@ enum AllergenKeywords {
     static let crustaceanOnlyExceptions = [
         "sert kabuklu", "kabuklu yemiş", "kabuklu yemis",
         "kabuklu fındık", "kabuklu findik", "kabuklu fıstık", "kabuklu fistik",
-        "kabuklu antep", "kabuklu badem", "kabuklu ceviz"
+        "kabuklu antep", "kabuklu badem", "kabuklu ceviz",
+        "kabuklu susam", "kabuklu kuruyemiş", "kabuklu kuruyemis", "kabuklu meyve"
     ]
 
     /// Bitkisel sütler dairy değildir: "X sütü"/"X milk" kalıbında sadece süt kısmı
