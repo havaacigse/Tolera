@@ -16,11 +16,11 @@ struct SearchViewModelTests {
             return productToReturn
         }
 
-        func products(inCategory category: String, excludingBarcode barcode: String) async throws -> [Product] {
+        func products(inCategory category: String, excludingBarcode barcode: String, isSatisfied: @escaping ([Product]) -> Bool, eliminatedByIngredientsText: @escaping (String) -> Bool) async throws -> [Product] {
             []
         }
 
-        func products(matchingText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+        func products(matchingText text: String, excludingBarcode barcode: String, isSatisfied: @escaping ([Product]) -> Bool, eliminatedByIngredientsText: @escaping (String) -> Bool) async throws -> [Product] {
             []
         }
     }

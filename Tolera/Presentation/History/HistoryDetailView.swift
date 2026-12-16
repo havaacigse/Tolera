@@ -27,6 +27,7 @@ struct HistoryDetailView: View {
             }
             .padding()
         }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(HistoryFormatting.displayName(for: row.entry))
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(

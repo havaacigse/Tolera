@@ -291,6 +291,8 @@ struct SearchView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .navigationTitle("Sonuç")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $selectedAlternative) { product in
                 ProductDetailView(viewModel: viewModel.makeDetailViewModel(for: product))
             }
@@ -453,30 +455,37 @@ struct SearchView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(alternatives) { alternative in
-                        Button {
-                            selectedAlternative = alternative
-                        } label: {
-                            alternativeCard(for: alternative)
+                    Text("Seçtiğin hassasiyetlerin hiçbirini içermiyor.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(alternatives.enumerated()), id: \.element.id) { index, alternative in
+                            if index > 0 {
+                                Divider().padding(.leading, 70)
+                            }
+                            Button {
+                                selectedAlternative = alternative
+                            } label: {
+                                alternativeRow(for: alternative)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
         }
     }
 
-    private func alternativeCard(for product: Product) -> some View {
+    private func alternativeRow(for product: Product) -> some View {
         HStack(spacing: 12) {
-            if let imageURL = product.imageURL {
-                AsyncImage(url: imageURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    Color.secondary.opacity(0.1)
-                }
-                .frame(width: 48, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
+            ProductThumbnail(
+                imageURL: product.imageURL,
+                source: product.barcode.isEmpty ? .photo : .barcode
+            )
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.name)
@@ -489,21 +498,16 @@ struct SearchView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-
-                Text("Seçtiğin hassasiyetlerin hiçbirini içermiyor.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(10)
-        .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
 }

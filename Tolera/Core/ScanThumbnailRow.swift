@@ -7,10 +7,13 @@ struct ScanThumbnailRow: View {
     let imageURL: URL?
     let title: String
     let dateText: String
+    let source: ProductThumbnailPlaceholder.Source
 
     var body: some View {
         HStack(spacing: 12) {
-            thumbnail
+            ProductThumbnail(imageURL: imageURL, source: source)
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -24,36 +27,11 @@ struct ScanThumbnailRow: View {
             }
         }
     }
-
-    @ViewBuilder
-    private var thumbnail: some View {
-        if let imageURL {
-            AsyncImage(url: imageURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                placeholderIcon
-            }
-            .frame(width: 48, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        } else {
-            placeholderIcon
-        }
-    }
-
-    private var placeholderIcon: some View {
-        RoundedRectangle(cornerRadius: 10)
-            .fill(Color(.secondarySystemFill))
-            .frame(width: 48, height: 48)
-            .overlay {
-                Image(systemName: "photo")
-                    .foregroundStyle(.secondary)
-            }
-    }
 }
 
 #Preview {
     List {
-        ScanThumbnailRow(imageURL: nil, title: "Tam Yağlı Doğal Süt", dateText: "4 Ara 2026, 14:08")
-        ScanThumbnailRow(imageURL: URL(string: "https://example.com/x.jpg"), title: "Örnek Ürün", dateText: "14:08")
+        ScanThumbnailRow(imageURL: nil, title: "Tam Yağlı Doğal Süt", dateText: "4 Ara 2026, 14:08", source: .barcode)
+        ScanThumbnailRow(imageURL: URL(string: "https://example.com/x.jpg"), title: "Örnek Ürün", dateText: "14:08", source: .photo)
     }
 }

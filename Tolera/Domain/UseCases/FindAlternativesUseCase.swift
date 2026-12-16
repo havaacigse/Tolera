@@ -12,6 +12,7 @@ enum FindAlternativesError: Error {
 struct FindAlternativesUseCase {
     private let productRepository: ProductRepository
     private let checkProductUseCase: CheckProductUseCase
+    private let ingredientAllergenDetector = IngredientAllergenDetector()
 
     private let maxResults = 5
     private let maxCategoryLevelsUp = 2
@@ -53,6 +54,7 @@ struct FindAlternativesUseCase {
 
         var alternatives: [Product] = []
         var seenBarcodes: Set<String> = [product.barcode]
+        var seenNameBrandKeys: Set<String> = [Self.nameBrandKey(for: product)]
 
         let categoriesToTry = categoriesFromMostSpecific(product.categories)
         var didAnyCategorySucceed = false
@@ -62,9 +64,29 @@ struct FindAlternativesUseCase {
 
             let candidates: [Product]
             do {
-                candidates = try await productRepository.products(inCategory: category, excludingBarcode: product.barcode)
+                candidates = try await productRepository.products(
+                    inCategory: category,
+                    excludingBarcode: product.barcode,
+                    isSatisfied: { [alternatives] fetchedSoFar in
+                        alternatives.count + self.safeCount(
+                            in: fetchedSoFar,
+                            userAllergens: userAllergens,
+                            customTerms: customTerms,
+                            strictAllergens: strictAllergens
+                        ) >= maxResults
+                    },
+                    eliminatedByIngredientsText: { text in
+                        self.isEliminated(byIngredientsText: text, userAllergens: userAllergens)
+                    }
+                )
                 didAnyCategorySucceed = true
+                #if DEBUG
+                print("[Alt][TANI] kategori='\(category)' -> \(candidates.count) aday geldi")
+                #endif
             } catch {
+                #if DEBUG
+                print("[Alt][TANI] kategori='\(category)' -> HATA: \(error)")
+                #endif
                 // Bu kategori seviyesi başarısız oldu; bir üst kategoriyle devam edilir.
                 continue
             }
@@ -75,7 +97,8 @@ struct FindAlternativesUseCase {
                 customTerms: customTerms,
                 strictAllergens: strictAllergens,
                 into: &alternatives,
-                seenBarcodes: &seenBarcodes
+                seenBarcodes: &seenBarcodes,
+                seenNameBrandKeys: &seenNameBrandKeys
             )
         }
 
@@ -90,31 +113,65 @@ struct FindAlternativesUseCase {
         // Kategori yoksa veya kategorilerden hiç alternatif çıkmadıysa, ürün adındaki
         // (marka hariç) son anlamlı kelimeyle OFF'ta serbest metin araması denenir.
         if alternatives.isEmpty, let fallbackText = lastMeaningfulNameWord(of: product) {
-            if let candidates = try? await productRepository.products(matchingText: fallbackText, excludingBarcode: product.barcode) {
-                appendSafeAlternatives(
-                    from: candidates,
-                    userAllergens: userAllergens,
-                    customTerms: customTerms,
-                    strictAllergens: strictAllergens,
-                    into: &alternatives,
-                    seenBarcodes: &seenBarcodes
+            // Önceden `try?` ile sessizce yutuluyordu: 429/ağ hatasında bu arama da
+            // "alternatif yok" (boş dizi) sanılıyordu. Artık hata çağırana (`execute()`
+            // üzerinden) yansıtılır, UI'da "yüklenemedi" olarak ayırt edilebilsin diye.
+            let candidates: [Product]
+            do {
+                candidates = try await productRepository.products(
+                    matchingText: fallbackText,
+                    excludingBarcode: product.barcode,
+                    isSatisfied: { fetchedSoFar in
+                        self.safeCount(
+                            in: fetchedSoFar,
+                            userAllergens: userAllergens,
+                            customTerms: customTerms,
+                            strictAllergens: strictAllergens
+                        ) >= maxResults
+                    },
+                    eliminatedByIngredientsText: { text in
+                        self.isEliminated(byIngredientsText: text, userAllergens: userAllergens)
+                    }
                 )
+                #if DEBUG
+                print("[Alt][TANI] yedek metin arama='\(fallbackText)' -> \(candidates.count) aday geldi")
+                #endif
+            } catch {
+                #if DEBUG
+                print("[Alt][TANI] yedek metin arama='\(fallbackText)' -> HATA: \(error)")
+                #endif
+                throw error
             }
+            appendSafeAlternatives(
+                from: candidates,
+                userAllergens: userAllergens,
+                customTerms: customTerms,
+                strictAllergens: strictAllergens,
+                into: &alternatives,
+                seenBarcodes: &seenBarcodes,
+                seenNameBrandKeys: &seenNameBrandKeys
+            )
         }
+
+        #if DEBUG
+        print("[Alt][TANI] sonuç: \(alternatives.count) güvenli alternatif döndü")
+        #endif
 
         return alternatives
     }
 
     /// Verilen adayları (kategori ya da isim aramasından) sırayla değerlendirir: boş/sadece
-    /// boşluklu ada sahip olanlar, daha önce görülenler ve `CheckProductUseCase` sonucu
-    /// `.safe` olmayanlar (unsafe/caution/unknown — belirsiz ASLA önerilmez) elenir.
+    /// boşluklu ada sahip olanlar, daha önce görülenler (barkod ya da aynı ad+marka — OFF'ta
+    /// aynı ürün farklı barkodlarla birden fazla kayıtlı olabiliyor) ve `CheckProductUseCase`
+    /// sonucu `.safe` olmayanlar (unsafe/caution/unknown — belirsiz ASLA önerilmez) elenir.
     private func appendSafeAlternatives(
         from candidates: [Product],
         userAllergens: Set<Allergen>,
         customTerms: [String],
         strictAllergens: Set<Allergen>,
         into alternatives: inout [Product],
-        seenBarcodes: inout Set<String>
+        seenBarcodes: inout Set<String>,
+        seenNameBrandKeys: inout Set<String>
     ) {
         for candidate in candidates {
             guard alternatives.count < maxResults else { break }
@@ -122,6 +179,10 @@ struct FindAlternativesUseCase {
             seenBarcodes.insert(candidate.barcode)
 
             guard !candidate.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+
+            let nameBrandKey = Self.nameBrandKey(for: candidate)
+            guard !seenNameBrandKeys.contains(nameBrandKey) else { continue }
+            seenNameBrandKeys.insert(nameBrandKey)
 
             let result = checkProductUseCase.execute(
                 product: candidate,
@@ -133,6 +194,39 @@ struct FindAlternativesUseCase {
 
             alternatives.append(candidate)
         }
+    }
+
+    /// Arama sonucundaki (detay isteğinden ÖNCEKİ) içindekiler metninde kullanıcının
+    /// alerjenlerinden biri "contains" ya da "mayContain" olarak geçiyorsa `true` döner —
+    /// bu durumda `CheckProductUseCase` zaten asla `.safe` döndürmeyeceği için (ne strict
+    /// ne de normal alerjende "safe" eşleşmiş alerjenle birlikte mümkün değildir) repository
+    /// bu aday için detay isteğini atlayabilir. Custom terms burada kontrol edilmez (sadece
+    /// standart alerjenler); bu sadece bir ön eleme olduğundan eksik kalan durumlar yine
+    /// tam detay + `CheckProductUseCase` ile doğru şekilde elenir, hiçbir zaman yanlışlıkla
+    /// "safe" sayılmaz.
+    private func isEliminated(byIngredientsText text: String, userAllergens: Set<Allergen>) -> Bool {
+        let detection = ingredientAllergenDetector.detect(in: text)
+        return !detection.contains.union(detection.mayContain).isDisjoint(with: userAllergens)
+    }
+
+    /// Verilen adaylardan kaçının `CheckProductUseCase` sonucuna göre `.safe` olduğunu sayar.
+    /// Sadece repository'ye "yeterince güvenli aday bulundu, daha fazla detay isteği
+    /// gerekmiyor" sinyalini vermek (erken çıkış) için kullanılır; nihai filtreleme hâlâ
+    /// `appendSafeAlternatives`'ta yapılır, burada tekrarlanan kontrol sadece bir tahmindir.
+    private func safeCount(
+        in candidates: [Product],
+        userAllergens: Set<Allergen>,
+        customTerms: [String],
+        strictAllergens: Set<Allergen>
+    ) -> Int {
+        candidates.filter {
+            checkProductUseCase.execute(
+                product: $0,
+                userAllergens: userAllergens,
+                customTerms: customTerms,
+                strictAllergens: strictAllergens
+            ).status == .safe
+        }.count
     }
 
     /// En spesifik kategoriden (dizinin son elemanı) başlayıp en fazla 2 üst seviyeye
@@ -158,5 +252,14 @@ struct FindAlternativesUseCase {
             return normalized
         }
         return nil
+    }
+
+    /// Ad+marka tekliği için anahtar: OFF'ta aynı fiziksel ürün farklı barkodlarla birden
+    /// fazla kayıtlı olabiliyor (ör. "Tat Ketçap Mayonez Seti" iki farklı barkodla), bu
+    /// yüzden sadece barkoda göre tekilleştirme yetmiyor.
+    private static func nameBrandKey(for product: Product) -> String {
+        let name = TurkishWordMatcher.normalize(product.name.trimmingCharacters(in: .whitespacesAndNewlines))
+        let brand = TurkishWordMatcher.normalize((product.brand ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        return name + "|" + brand
     }
 }

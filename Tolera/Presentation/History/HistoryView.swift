@@ -77,7 +77,8 @@ private struct HistoryRowContent: View {
             ScanThumbnailRow(
                 imageURL: row.entry.imageURL,
                 title: HistoryFormatting.displayName(for: row.entry),
-                dateText: row.entry.scannedAt.formatted(date: .omitted, time: .shortened)
+                dateText: row.entry.scannedAt.formatted(date: .omitted, time: .shortened),
+                source: row.entry.source == .ocrPhoto ? .photo : .barcode
             )
 
             HStack(spacing: 6) {

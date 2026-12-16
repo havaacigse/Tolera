@@ -8,6 +8,7 @@ struct FindAlternativesUseCaseTests {
         var categoryResults: [String: [Product]] = [:]
         var categoryErrors: [String: Error] = [:]
         var textResults: [String: [Product]] = [:]
+        var textErrors: [String: Error] = [:]
         private(set) var requestedCategories: [String] = []
         private(set) var requestedTexts: [String] = []
 
@@ -15,7 +16,7 @@ struct FindAlternativesUseCaseTests {
             throw ProductError.notFound
         }
 
-        func products(inCategory category: String, excludingBarcode barcode: String) async throws -> [Product] {
+        func products(inCategory category: String, excludingBarcode barcode: String, isSatisfied: @escaping ([Product]) -> Bool, eliminatedByIngredientsText: @escaping (String) -> Bool) async throws -> [Product] {
             requestedCategories.append(category)
             if let error = categoryErrors[category] {
                 throw error
@@ -23,8 +24,11 @@ struct FindAlternativesUseCaseTests {
             return categoryResults[category] ?? []
         }
 
-        func products(matchingText text: String, excludingBarcode barcode: String) async throws -> [Product] {
+        func products(matchingText text: String, excludingBarcode barcode: String, isSatisfied: @escaping ([Product]) -> Bool, eliminatedByIngredientsText: @escaping (String) -> Bool) async throws -> [Product] {
             requestedTexts.append(text)
+            if let error = textErrors[text] {
+                throw error
+            }
             return textResults[text] ?? []
         }
     }
@@ -226,6 +230,19 @@ struct FindAlternativesUseCaseTests {
         _ = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [], customTerms: [])
 
         #expect(repository.requestedCategories == ["en:biscuits"])
+    }
+
+    // MARK: - 6) 429/ağ hatası "bulunamadı" değil "yüklenemedi" olarak yansır
+
+    @Test func yedekMetinAramasiAgHatasiVerirseBulunamadiDegilYuklenemediOlur() async {
+        let repository = MockProductRepository()
+        repository.textErrors["mayonez"] = MockNetworkError()
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original", name: "Tat Mayonez", brand: "Tat", categories: [])
+
+        await #expect(throws: (any Error).self) {
+            _ = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+        }
     }
 
     // MARK: - 5) Kategori yoksa/sonuç çıkmadıysa isim tabanlı yedek arama

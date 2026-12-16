@@ -7,6 +7,7 @@ struct ProductResultView: View {
     let result: ProductCheckResult
 
     @State private var hiddenInfoSheet: HiddenInfoSheetContent?
+    @State private var isIngredientsExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -36,32 +37,39 @@ struct ProductResultView: View {
 
     private var statusCard: some View {
         let info = statusInfo
-        return HStack(alignment: .top, spacing: 14) {
-            Image(systemName: info.icon)
-                .font(.system(size: 28))
-                .foregroundStyle(info.color)
+        return HStack(alignment: .center, spacing: 14) {
+            Circle()
+                .fill(Color.white)
+                .frame(width: 56, height: 56)
+                .overlay {
+                    Image(systemName: info.icon)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(info.color)
+                }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(info.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.title2.bold())
+                    .foregroundStyle(info.color)
 
-                if let subtitle = info.subtitle {
+                if hasAllergenCapsules {
+                    allergenCapsules
+                } else if let subtitle = info.subtitle {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background(info.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(info.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var statusInfo: (icon: String, title: String, subtitle: String?, color: Color) {
         if result.isCosmeticNotSupported {
-            return ("drop.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
+            return ("questionmark.circle.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
         }
 
         if result.isMissingIngredientsHeading {
@@ -70,15 +78,44 @@ struct ProductResultView: View {
 
         switch result.status {
         case .unsafe:
-            return ("exclamationmark.octagon.fill", "Uygun değil", ProductResultFormatting.unsafeReasonText(for: result), .red)
+            return ("xmark.octagon.fill", "Uygun değil", ProductResultFormatting.unsafeReasonText(for: result), .red)
         case .caution:
             let names = result.matchedTraces.map(\.displayName).sorted().joined(separator: ", ")
             return ("exclamationmark.triangle.fill", "Dikkat", "Eser miktarda \(names) içerebilir", .orange)
         case .safe:
-            return ("checkmark.circle.fill", "Uygun görünüyor", nil, .green)
+            return ("checkmark.circle.fill", "Uygun görünüyor", nil, Color(hex: 0x2F7A57))
         case .unknown:
             return ("questionmark.circle.fill", "Emin değiliz", HistoryFormatting.unknownReasonText(for: result), .gray)
         }
+    }
+
+    private var hasAllergenCapsules: Bool {
+        !result.matchedAllergens.isEmpty || !result.matchedTraces.isEmpty
+    }
+
+    private var allergenCapsules: some View {
+        let containsNames = result.matchedAllergens.map(\.displayName).sorted()
+        let mayContainNames = result.matchedTraces.map(\.displayName).sorted()
+
+        return FlowLayout(spacing: 6) {
+            ForEach(containsNames, id: \.self) { name in
+                allergenCapsule(name, tint: .red)
+            }
+            ForEach(mayContainNames, id: \.self) { name in
+                allergenCapsule("\(name) bulunabilir", tint: .orange)
+            }
+        }
+    }
+
+    private func allergenCapsule(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .font(.footnote.bold())
+            .foregroundStyle(tint)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(tint.opacity(0.15), in: Capsule())
     }
 
     private var productHeader: some View {
@@ -102,17 +139,11 @@ struct ProductResultView: View {
         }
     }
 
-    @ViewBuilder
     private var productThumbnail: some View {
-        if let imageURL = result.product.imageURL {
-            AsyncImage(url: imageURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color(.secondarySystemGroupedBackground)
-            }
-        } else {
-            Color(.secondarySystemGroupedBackground)
-        }
+        ProductThumbnail(
+            imageURL: result.product.imageURL,
+            source: result.product.barcode.isEmpty ? .photo : .barcode
+        )
     }
 
     @ViewBuilder
@@ -127,13 +158,31 @@ struct ProductResultView: View {
             whyExplanationSection
 
             if let ingredients = result.product.ingredientsText, !ingredients.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
+                let snippets = highlightSnippets(in: ingredients)
+
+                VStack(alignment: .leading, spacing: 6) {
                     Text("İçindekiler")
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
-                    Text(highlightedIngredientsText(ingredients))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+
+                    Group {
+                        if isIngredientsExpanded {
+                            Text(highlightedIngredientsText(ingredients))
+                        } else if snippets.isEmpty {
+                            Text(highlightedIngredientsText(ingredients))
+                                .lineLimit(4)
+                        } else {
+                            Text(highlightedIngredientsText(snippets.joined(separator: "\n")))
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    Button(isIngredientsExpanded ? "Daralt" : "Tamamını göster") {
+                        isIngredientsExpanded.toggle()
+                    }
+                    .font(.caption.bold())
+                    .foregroundStyle(Color(hex: 0x2F7A57))
                 }
             }
         }
@@ -195,11 +244,15 @@ struct ProductResultView: View {
                 Text(name)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if !reason.isEmpty {
                     Text(reason)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -249,6 +302,78 @@ struct ProductResultView: View {
         let allergenReasons = result.matchedAllergens.union(result.matchedTraces)
             .compactMap { result.allergenReasons[$0] }
         return allergenReasons + result.matchedCustomTerms
+    }
+
+    /// Daraltılmış İçindekiler gösterimi için: `highlightPhrases`'teki (bkz. yukarısı, burada
+    /// DEĞİŞTİRİLMEDİ) her bir ifadenin metindeki ilk geçtiği yerin etrafından birkaç kelimelik
+    /// bir pencere keser. SADECE gösterim amaçlı; hangi ifadenin eşleştiğine dair yeni bir karar
+    /// üretmez. Üst üste binen (aynı aralığı kapsayan) ifadeler için ikinci bir parça eklenmez.
+    private func highlightSnippets(in text: String, contextWords: Int = 4) -> [String] {
+        var usedRanges: [Range<String.Index>] = []
+        var snippets: [String] = []
+
+        for phrase in highlightPhrases where !phrase.isEmpty {
+            guard let range = text.range(of: phrase, options: .caseInsensitive) else { continue }
+            guard !usedRanges.contains(where: { $0.overlaps(range) }) else { continue }
+            usedRanges.append(range)
+            snippets.append(contextSnippet(around: range, in: text, contextWords: contextWords))
+        }
+
+        return snippets
+    }
+
+    /// `range`'in birkaç kelime öncesinden sonrasına kadar olan bölümü, metnin ORİJİNAL
+    /// aralığını doğrudan dilimleyerek (kelimelere ayırıp yeniden birleştirmeden) döndürür —
+    /// bu sayede "Süt Tozu," gibi noktalamadan önce araya boşluk girmez. Kesilen uçlara sadece
+    /// gerçekten daha fazla metin varsa "…" eklenir; metin zaten "." ile bitiyorsa üstüne ikinci
+    /// bir "…" eklenip "...." görüntüsü oluşmasın diye sondaki "…" atlanır.
+    private func contextSnippet(around range: Range<String.Index>, in text: String, contextWords: Int) -> String {
+        let startIndex = wordBoundaryIndex(in: text, movingBackwardFrom: range.lowerBound, wordCount: contextWords)
+        let endIndex = wordBoundaryIndex(in: text, movingForwardFrom: range.upperBound, wordCount: contextWords)
+
+        var snippet = String(text[startIndex..<endIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if startIndex != text.startIndex {
+            snippet = "…" + snippet
+        }
+        if endIndex != text.endIndex, !snippet.hasSuffix(".") {
+            snippet += "…"
+        }
+        return snippet
+    }
+
+    private func wordBoundaryIndex(in text: String, movingBackwardFrom start: String.Index, wordCount: Int) -> String.Index {
+        var idx = start
+        var remaining = wordCount
+        while idx > text.startIndex, remaining > 0 {
+            while idx > text.startIndex, text[text.index(before: idx)].isWhitespace {
+                idx = text.index(before: idx)
+            }
+            let wordEnd = idx
+            while idx > text.startIndex, !text[text.index(before: idx)].isWhitespace {
+                idx = text.index(before: idx)
+            }
+            guard idx != wordEnd else { break }
+            remaining -= 1
+        }
+        return idx
+    }
+
+    private func wordBoundaryIndex(in text: String, movingForwardFrom start: String.Index, wordCount: Int) -> String.Index {
+        var idx = start
+        var remaining = wordCount
+        while idx < text.endIndex, remaining > 0 {
+            while idx < text.endIndex, text[idx].isWhitespace {
+                idx = text.index(after: idx)
+            }
+            let wordStart = idx
+            while idx < text.endIndex, !text[idx].isWhitespace {
+                idx = text.index(after: idx)
+            }
+            guard idx != wordStart else { break }
+            remaining -= 1
+        }
+        return idx
     }
 
     private var disclaimerNote: some View {
