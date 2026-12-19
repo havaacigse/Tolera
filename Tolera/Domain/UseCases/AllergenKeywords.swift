@@ -9,12 +9,14 @@ enum AllergenKeywords {
     /// - "eggplant" → "egg" (yumurta) ile, "nutmeg" → gelecekte eklenebilecek "nut" ile çakışabilir.
     /// - "coconut" → "coconut milk" normalize edildikten sonra (ks. plantMilks) geriye kalan tek kelime.
     /// - "ekmek mayası" → maya demektir, gluten içermez; "ekmek" (bileşik yiyecek) ile çakışır.
-    /// - "kekik" → baharattır; "kek" (bileşik yiyecek) kelimesinin öneki ile çakışır.
+    /// - "kekik" (baharat, "kek" ile çakışır) BURADA DEĞİL — çekimli halleri ("kekiği" gibi)
+    ///   literal eşleşmeyi atlattığı için `IngredientAllergenDetector`'daki özel regex ile
+    ///   (bkz. `removingKekikInflectedForm`) ayrıca ele alınır.
     /// - "cocoa butter"/"shea butter" → süt değildir (bitkisel yağ), "butter" (süt) ile çakışır.
     /// - "cream of tartar" → potasyum bitartarat'tır, süt ürünü değildir, "cream" ile çakışır.
     static let exceptions = [
-        "hindistan cevizi", "kakao yağı", "maltodekstrin", "maltitol", "maltoz",
-        "eggplant", "nutmeg", "coconut", "ekmek mayası", "kekik",
+        "kakao yağı", "maltodekstrin", "maltitol", "maltoz",
+        "eggplant", "nutmeg", "coconut", "ekmek mayası",
         "cocoa butter", "shea butter", "cream of tartar"
     ]
 

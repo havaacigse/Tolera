@@ -410,4 +410,14 @@ struct CheckProductUseCaseTests {
         )
         #expect(!shouldRedirect)
     }
+
+    @Test("\"% 3,3 yağlı inek sütü\" ondalık virgülü unsafe kararını ve allergenReasons'ı etkilemez")
+    func decimalCommaDoesNotAffectStatusOrReason() {
+        let product = makeProduct(ingredientsText: "% 3,3 yağlı inek sütü, su")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .unsafe)
+        #expect(result.matchedAllergens == [.milk])
+        #expect(result.allergenReasons[.milk] == "% 3,3 yağlı inek sütü")
+    }
 }

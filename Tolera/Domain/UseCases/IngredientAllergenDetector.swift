@@ -38,6 +38,30 @@ struct IngredientAllergenDetector {
         0xAC00...0xD7A3    // Hangul
     ]
 
+    /// "hindistan ceviz" kökü + ardından gelen (varsa) Türkçe ek harfleri, kelimenin sonuna
+    /// kadar — bkz. `applyExceptionsAndSpecialPhrases`.
+    private static let coconutInflectedFormRegex = try? NSRegularExpression(pattern: "\\bhindistan\\s+ceviz\\p{L}*")
+
+    private static func removingCoconutInflectedForm(from text: String) -> String {
+        guard let regex = coconutInflectedFormRegex else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
+    }
+
+    /// "kekik" (kekik baharatı) kökü + ardından gelen (varsa) Türkçe ek harfleri, kelimenin
+    /// sonuna kadar — bkz. `applyExceptionsAndSpecialPhrases`. "[kğ]" ikisi de aranır çünkü
+    /// ünlüyle başlayan ek geldiğinde Türkçe ünsüz yumuşaması oluşur ("kekik" + "i" → "kekiği",
+    /// k→ğ); literal "kekik" string'i bu yumuşamış hali atlıyordu ("izmir kekiği" gibi gerçek
+    /// bir yanlış alarmdan sonra eklendi). "keki" (4 harf, 5. harf yok) hiç eşleşmez, böylece
+    /// tek başına "kek"/"keki"/"kekli" gluten anahtar kelimesi olarak kalmaya devam eder.
+    private static let kekikInflectedFormRegex = try? NSRegularExpression(pattern: "\\bkeki[kğ]\\p{L}*")
+
+    private static func removingKekikInflectedForm(from text: String) -> String {
+        guard let regex = kekikInflectedFormRegex else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
+    }
+
     // MARK: - Ana akış
 
     /// Sırasıyla: (1) normalize, (2-3) parçalara bölüp anahtar kelimelerle eşleştirme,
@@ -242,6 +266,19 @@ struct IngredientAllergenDetector {
         for exception in AllergenKeywords.exceptions {
             normalized = normalized.replacingOccurrences(of: exception, with: " ")
         }
+
+        // "hindistan cevizi" (coconut) istisnası çekimli hallerde de uygulanmalı ("hindistan
+        // cevizli", "hindistan cevizinden" gibi) — aksi halde "ceviz" (sert kabuklu) anahtar
+        // kelimesi bu çekimli hallerde yanlışlıkla eşleşirdi (gerçek bir yanlış alarmdan sonra
+        // eklendi). "hindistan ceviz" kökünden sonra gelen TÜM harfler (Türkçe ek, kelimenin
+        // sonuna kadar) tek seferde silinir; tek başına ya da başka bir kelimedeki "ceviz"
+        // ("cevizli" gibi) bundan ASLA etkilenmez çünkü "hindistan" öneki aranır.
+        normalized = Self.removingCoconutInflectedForm(from: normalized)
+
+        // "kekik" (baharat) istisnası çekimli hallerde de uygulanmalı ("kekiği" gibi) — aksi
+        // halde "kek" (gluten) anahtar kelimesi bu çekimli hallerde yanlışlıkla eşleşirdi
+        // (gerçek bir yanlış alarmdan sonra eklendi). Bkz. `removingKekikInflectedForm`.
+        normalized = Self.removingKekikInflectedForm(from: normalized)
 
         // "Laktozsuz" kelimesinin KENDİSİ silinir; metnin geri kalanı (ör. "laktozsuz
         // süt"teki "süt") aşağıdaki normal anahtar kelime taramasından değişmeden geçer.
@@ -495,11 +532,12 @@ struct IngredientAllergenDetector {
     /// Verilen alerjenler için "neden" metnini bulur: metni virgülle ayrılmış öğelere böler,
     /// her alerjeni tetikleyen öğeyi (ör. "buğday unu, şeker" → .gluten için "buğday unu")
     /// döndürür. Virgülle ayrılmış bir öğe bulunamazsa (ör. tek öğelik parça) metnin
-    /// tamamı kırpılarak kullanılır.
+    /// tamamı kırpılarak kullanılır. İki rakam arasındaki virgül ("% 3,3 yağlı inek sütü"
+    /// gibi ondalık bir sayı) bölüm sınırı SAYILMAZ — gerçek bir yanlış kesmeden sonra eklendi.
     private func reasons(forAllergensIn text: String, allergens: Set<Allergen>) -> [Allergen: String] {
         guard !allergens.isEmpty else { return [:] }
 
-        let items = text.components(separatedBy: ",")
+        let items = splittingOnCommaExceptBetweenDigits(text)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         let fallback = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -509,6 +547,29 @@ struct IngredientAllergenDetector {
             result[allergen] = items.first { matchesKeyword(for: allergen, in: $0) } ?? fallback
         }
         return result
+    }
+
+    /// `text.components(separatedBy: ",")` ile aynı, tek farkla: hem önünde hem ardında bir
+    /// rakam olan virgül ("3,3" gibi ondalık bir sayının içindeki virgül) bölüm noktası
+    /// sayılmaz, olduğu gibi (çıktıdaki ilgili öğenin içinde) korunur.
+    private func splittingOnCommaExceptBetweenDigits(_ text: String) -> [String] {
+        let characters = Array(text)
+        var items: [String] = []
+        var current = ""
+        for index in characters.indices {
+            let character = characters[index]
+            let isDecimalComma = character == ","
+                && index > characters.startIndex && characters[index - 1].isNumber
+                && index + 1 < characters.endIndex && characters[index + 1].isNumber
+            if character == ",", !isDecimalComma {
+                items.append(current)
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        items.append(current)
+        return items
     }
 
     /// Bir metin parçasının belirli bir alerjenin anahtar kelimelerinden (Antep fıstığı

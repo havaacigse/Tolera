@@ -894,4 +894,153 @@ struct IngredientAllergenDetectorTests {
         #expect(result.mayContain.contains(.milk))
         #expect(!result.contains.contains(.milk))
     }
+
+    // MARK: - "hindistan cevizi" istisnası çekimli hallerde de çalışmalı
+
+    @Test("\"hindistan cevizli\" sert kabuklu yanlış alarmı vermemeli")
+    func coconutInflectedLiFormIsNotNuts() {
+        let result = detector.detect(in: "hindistan cevizli")
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    @Test("\"hindistan cevizinden\" sert kabuklu yanlış alarmı vermemeli")
+    func coconutInflectedAblativeFormIsNotNuts() {
+        let result = detector.detect(in: "hindistan cevizinden")
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    @Test("\"hindistan cevizinin\" sert kabuklu yanlış alarmı vermemeli")
+    func coconutInflectedGenitiveFormIsNotNuts() {
+        let result = detector.detect(in: "hindistan cevizinin")
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    @Test("Büyük harfli \"Hindistan Cevizli\" de sert kabuklu yanlış alarmı vermemeli")
+    func coconutInflectedUppercaseFormIsNotNuts() {
+        let result = detector.detect(in: "Hindistan Cevizli")
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    @Test("Güvenlik: \"hindistan cevizli, cevizli\" → ayrı duran \"cevizli\" gerçek sert kabuklu uyarısını kaybetmemeli")
+    func coconutExceptionDoesNotSwallowSeparateWalnutWord() {
+        let result = detector.detect(in: "hindistan cevizli, cevizli")
+        #expect(result.contains.contains(.nuts))
+    }
+
+    @Test("Güvenlik: \"hindistan cevizli fındıklı\" → ayrı duran \"fındıklı\" gerçek sert kabuklu uyarısını kaybetmemeli")
+    func coconutExceptionDoesNotSwallowSeparateHazelnutWord() {
+        let result = detector.detect(in: "hindistan cevizli fındıklı")
+        #expect(result.contains.contains(.nuts))
+    }
+
+    @Test("Güvenlik: tek başına \"cevizli\" sert kabuklu olarak yakalanmaya devam etmeli")
+    func bareWalnutWordStillDetectsNuts() {
+        let result = detector.detect(in: "cevizli")
+        #expect(result.contains == [.nuts])
+    }
+
+    @Test("Güvenlik: boşluksuz \"hindistancevizi\" zaten sert kabuklu yakalamıyor (kelime başı eşleşmesi oluşmuyor)")
+    func coconutWithoutSpaceIsNotNuts() {
+        let result = detector.detect(in: "hindistancevizi")
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.mayContain.contains(.nuts))
+    }
+
+    // MARK: - "kekik" istisnası çekimli hallerde de çalışmalı
+
+    @Test("\"kekiği\" gluten yanlış alarmı vermemeli")
+    func kekikInflectedPossessiveFormIsNotGluten() {
+        let result = detector.detect(in: "kekiği")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("\"izmir kekiği\" gluten yanlış alarmı vermemeli")
+    func izmirThymeIsNotGluten() {
+        let result = detector.detect(in: "izmir kekiği")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("Büyük harfli \"İzmir Kekiği\" de gluten yanlış alarmı vermemeli")
+    func izmirThymeUppercaseIsNotGluten() {
+        let result = detector.detect(in: "İzmir Kekiği")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("Güvenlik: tek başına \"kek\" gluten olarak yakalanmaya devam etmeli")
+    func bareKekWordStillDetectsGluten() {
+        let result = detector.detect(in: "kek")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"keki\" gluten olarak yakalanmaya devam etmeli")
+    func kekPossessiveFormStillDetectsGluten() {
+        let result = detector.detect(in: "keki")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekli\" gluten olarak yakalanmaya devam etmeli")
+    func kekliFormStillDetectsGluten() {
+        let result = detector.detect(in: "kekli")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekin\" gluten olarak yakalanmaya devam etmeli")
+    func kekGenitiveFormStillDetectsGluten() {
+        let result = detector.detect(in: "kekin")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekler\" gluten olarak yakalanmaya devam etmeli")
+    func kekPluralFormStillDetectsGluten() {
+        let result = detector.detect(in: "kekler")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekikli kek\" içindeki ayrı \"kek\" kelimesi gluten uyarısını kaybetmemeli")
+    func kekikliFollowedBySeparateKekStillDetectsGluten() {
+        let result = detector.detect(in: "kekikli kek")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekiği ve kek\" içindeki ayrı \"kek\" kelimesi gluten uyarısını kaybetmemeli")
+    func kekikiAndSeparateKekStillDetectsGluten() {
+        let result = detector.detect(in: "kekiği ve kek")
+        #expect(result.contains.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekikli\" zaten gluten yakalamıyor (literal istisna tutuyor)")
+    func kekikliIsNotGluten() {
+        let result = detector.detect(in: "kekikli")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("Güvenlik: \"kekikten\" zaten gluten yakalamıyor (literal istisna tutuyor)")
+    func kekiktenIsNotGluten() {
+        let result = detector.detect(in: "kekikten")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    // MARK: - Ondalık virgül/nokta (rakam,rakam) "neden" ifadesini bölmemeli
+
+    @Test("\"% 3,3 yağlı inek sütü\" içindeki ondalık virgül neden ifadesini bölmemeli")
+    func decimalCommaDoesNotSplitReason() {
+        let result = detector.detect(in: "% 3,3 yağlı inek sütü, su")
+        #expect(result.reasons[.milk] == "% 3,3 yağlı inek sütü")
+        #expect(result.contains == [.milk])
+    }
+
+    @Test("Normal virgüllü liste eskisi gibi bölünmeye devam etmeli")
+    func normalCommaListStillSplitsReason() {
+        let result = detector.detect(in: "süt, şeker")
+        #expect(result.reasons[.milk] == "süt")
+    }
 }

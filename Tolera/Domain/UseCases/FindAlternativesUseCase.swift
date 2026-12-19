@@ -45,17 +45,30 @@ struct FindAlternativesUseCase {
     ]
 
     /// Bitkisel süt kategorisindeki (en:plant-milks/en:milk-substitutes) bir aday, SADECE
-    /// adında (Türkçe küçük harf, kelime başı) bu belirteçlerden biri geçiyorsa "süt
-    /// alternatifi" sayılır — aksi halde kategori etiketi yanıltıcı olabilir (ör. "Boza" bu
-    /// kategoride olsa da adı süt/içecek çağrışımı yapmıyor). "içecek" yerine "içece" kullanıldı
-    /// ki Türkçe ünsüz yumuşaması nedeniyle "içeceği" gibi çekimli hallerde de kelime başı
-    /// eşleşmesi çalışsın (bkz. `TurkishWordMatcher.matchesWordStart`, salt literal önek arar).
+    /// adında (Türkçe küçük harf, kelime başı) "süt"/"milk" geçiyorsa DOĞRUDAN "süt
+    /// alternatifi" sayılır. "içece"/"drink" TEK BAŞINA yetmez — "Maltana Ananas Alkolsüz
+    /// Malt İçecek" gibi süt/bitkisel-süt ile ilgisi olmayan bir ürün sırf "içecek" kelimesi
+    /// geçtiği için geçmesin diye, "içece"/"drink" ayrıca adında bilinen bir bitkisel-süt
+    /// kaynağı (yulaf, badem, soya, pirinç, hindistan cevizi, fındık, oat, almond, soy, rice,
+    /// coconut) geçiyorsa kabul edilir. "içecek" yerine "içece" kullanıldı ki Türkçe ünsüz
+    /// yumuşaması nedeniyle "içeceği" gibi çekimli hallerde de kelime başı eşleşmesi çalışsın
+    /// (bkz. `TurkishWordMatcher.matchesWordStart`, salt literal önek arar).
     private static let plantMilkCategories: Set<String> = ["en:plant-milks", "en:milk-substitutes"]
-    private static let plantMilkNameMarkers = ["süt", "içece", "milk", "drink"]
+    private static let plantMilkDirectNameMarkers = ["süt", "milk"]
+    private static let plantMilkDrinkNameMarkers = ["içece", "drink"]
+    private static let plantMilkSourceWords = [
+        "yulaf", "badem", "soya", "pirinç", "hindistan cevizi", "fındık",
+        "oat", "almond", "soy", "rice", "coconut"
+    ]
 
     private static func nameIndicatesMilkEquivalent(_ name: String) -> Bool {
         let normalizedName = TurkishWordMatcher.normalize(name)
-        return plantMilkNameMarkers.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalizedName) }
+        if plantMilkDirectNameMarkers.contains(where: { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalizedName) }) {
+            return true
+        }
+        let hasDrinkMarker = plantMilkDrinkNameMarkers.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalizedName) }
+        guard hasDrinkMarker else { return false }
+        return plantMilkSourceWords.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalizedName) }
     }
 
     /// Ürün adında, marka kelimeleri ve "anlamsız" kelimeler (sadece sayı, ya da

@@ -476,6 +476,40 @@ struct FindAlternativesUseCaseTests {
         #expect(Set(result.map(\.barcode)) == ["oat-milk-1", "oat-drink-tr-1", "oat-drink-en-1"])
     }
 
+    /// Daraltılmış kural: "içecek"/"drink" TEK BAŞINA yetmez, yanında bir bitki kelimesi
+    /// (yulaf, badem, soya, pirinç, hindistan cevizi, fındık, oat, almond, soy, rice, coconut)
+    /// de geçmeli — "Maltana Ananas Alkolsüz Malt İçecek" bitki kelimesi taşımadığı için elenir.
+    @Test func icecekTekBasinaYetmezBitkiKelimesizIcecekAdayiElenir() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:plant-milks"] = [
+            makeProduct(barcode: "malt-drink-1", name: "Maltana Ananas Alkolsüz Malt İçecek", ingredientsText: "malt, ananas, su", categories: ["en:plant-milks"])
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original", name: "Tam Yağlı Süt", categories: ["en:dairies", "en:milks"])
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(result.isEmpty)
+    }
+
+    /// "içecek"/"drink" + bitki kelimesi birlikte geçince geçmeli; "süt"/"milk" ise tek
+    /// başına (bitki kelimesi olmadan da) yeterli.
+    @Test func icecekArtiBitkiKelimesiVeyaSutTekBasinaGecerliAdaylarGecer() async throws {
+        let repository = MockProductRepository()
+        repository.categoryResults["en:plant-milks"] = [
+            makeProduct(barcode: "oat-drink-tr-1", name: "Yulaf İçeceği", ingredientsText: "su, yulaf", categories: ["en:plant-milks"]),
+            makeProduct(barcode: "oat-drink-en-1", name: "Oat Drink", ingredientsText: "water, oat", categories: ["en:plant-milks"]),
+            makeProduct(barcode: "oat-milk-1", name: "Yulaf Sütü", ingredientsText: "su, yulaf", categories: ["en:plant-milks"]),
+            makeProduct(barcode: "coconut-milk-powder-1", name: "Hindistan Cevizi Sütü Tozu", ingredientsText: "hindistan cevizi sütü tozu", categories: ["en:plant-milks"])
+        ]
+        let useCase = FindAlternativesUseCase(productRepository: repository)
+        let product = makeProduct(barcode: "original", name: "Tam Yağlı Süt", categories: ["en:dairies", "en:milks"])
+
+        let result = try await useCase.execute(for: product, currentStatus: .unsafe, userAllergens: [.milk], customTerms: [])
+
+        #expect(Set(result.map(\.barcode)) == ["oat-drink-tr-1", "oat-drink-en-1", "oat-milk-1", "coconut-milk-powder-1"])
+    }
+
     /// Yanlış alarm kontrolü: ad kontrolü SADECE bitkisel süt kategorisindeki (en:plant-milks/
     /// en:milk-substitutes) adaylara uygulanır — normal bir süt kategorisi adayı (en:milks)
     /// adında süt/içecek/milk/drink geçmese de etkilenmemeli.

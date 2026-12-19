@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Bir ürünün kontrol sonucunu (durum kartı, ürün satırı, "neden" açıklaması, içindekiler)
 /// gösteren paylaşılan görünüm. Hem ana arama ekranında hem de alternatif ürün detay
@@ -8,6 +9,9 @@ struct ProductResultView: View {
 
     @State private var hiddenInfoSheet: HiddenInfoSheetContent?
     @State private var isIngredientsExpanded = false
+    /// Sadece `snippets.isEmpty` dalında (tam metin + `.lineLimit(4)`) gerçekten satır
+    /// sınırına takılıp takılmadığını ölçer; `IngredientsTextTruncationMeasurer` doldurur.
+    @State private var isCollapsedIngredientsTextTruncated = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -159,6 +163,14 @@ struct ProductResultView: View {
 
             if let ingredients = result.product.ingredientsText, !ingredients.isEmpty {
                 let snippets = highlightSnippets(in: ingredients)
+                // Daraltılmış halde zaten tam metin mi gösteriliyor? Öyleyse "Tamamını göster"
+                // butonunun hiçbir işlevi olmaz, hiç gösterilmez. Snippet'li dalda bu, snippet'in
+                // tek parça olup (birden fazla parça = metnin bir kısmı hiç gösterilmiyor demektir)
+                // "…" ile kesilmemiş olmasıyla; snippet'siz dalda ise gerçek satır-sınırı ölçümüyle
+                // (`isCollapsedIngredientsTextTruncated`) belirlenir.
+                let isCollapsedViewAlreadyComplete = snippets.isEmpty
+                    ? !isCollapsedIngredientsTextTruncated
+                    : (snippets.count == 1 && !snippets[0].contains("…"))
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("İçindekiler")
@@ -171,6 +183,13 @@ struct ProductResultView: View {
                         } else if snippets.isEmpty {
                             Text(highlightedIngredientsText(ingredients))
                                 .lineLimit(4)
+                                .background(
+                                    IngredientsTextTruncationMeasurer(
+                                        text: ingredients,
+                                        lineLimit: 4,
+                                        isTruncated: $isCollapsedIngredientsTextTruncated
+                                    )
+                                )
                         } else {
                             Text(highlightedIngredientsText(snippets.joined(separator: "\n")))
                         }
@@ -178,12 +197,14 @@ struct ProductResultView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                    Button(isIngredientsExpanded ? "Daralt" : "Tamamını göster") {
-                        isIngredientsExpanded.toggle()
+                    if isIngredientsExpanded || !isCollapsedViewAlreadyComplete {
+                        Button(isIngredientsExpanded ? "Daralt" : "Tamamını göster") {
+                            isIngredientsExpanded.toggle()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption.bold())
+                        .foregroundStyle(Color(hex: 0x2F7A57))
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption.bold())
-                    .foregroundStyle(Color(hex: 0x2F7A57))
                 }
             }
         }
@@ -381,6 +402,37 @@ struct ProductResultView: View {
         Text("Bu sonuç bilgi amaçlıdır. Ciddi alerjin varsa ambalaj etiketini mutlaka kontrol et.")
             .font(.caption2)
             .foregroundStyle(.secondary)
+    }
+}
+
+/// `text`, verilen genişlikte `.caption` fontuyla `lineLimit` satırdan fazlasına ihtiyaç
+/// duyuyor mu diye gerçek metin ölçümüyle (UIKit `boundingRect`, SwiftUI düzen tahmini değil)
+/// kontrol eder ve `isTruncated`'ı günceller. SADECE "Tamamını göster" butonunu gösterip
+/// göstermeme kararı için; hiçbir alerjen/karar mantığına girmez.
+private struct IngredientsTextTruncationMeasurer: View {
+    let text: String
+    let lineLimit: Int
+    @Binding var isTruncated: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            Color.clear
+                .onAppear { measure(width: geometry.size.width) }
+                .onChange(of: geometry.size.width) { _, newWidth in measure(width: newWidth) }
+        }
+    }
+
+    private func measure(width: CGFloat) {
+        guard width > 0 else { return }
+        let uiFont = UIFont.preferredFont(forTextStyle: .caption1)
+        let boundingHeight = (text as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: uiFont],
+            context: nil
+        ).height
+        let lineCount = Int((boundingHeight / uiFont.lineHeight).rounded(.up))
+        isTruncated = lineCount > lineLimit
     }
 }
 
