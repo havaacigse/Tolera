@@ -7,6 +7,15 @@ enum IngredientsSectionExtractor {
     private static let startMarkerPatterns = ["icindekiler", "bilesenler", "ingredients"]
     private static let endMarkerPatterns = ["besin\\s+degerleri", "beslenme\\s+bilgisi", "enerji", "nutrition"]
 
+    /// Besin değerleri tablosuna özgü işaretler. OFF'ta `ingredients_text` alanına yanlışlıkla
+    /// gerçek içindekiler yerine bu tablo girilmiş olabilir ("Mis Süt" barkodu 8682214709393'te
+    /// gözlemlendi: metin dolu ama "ENERJİ VE BESİN ÖĞELERİ Enerji (kJ/kcal) ..." şeklinde).
+    /// Bu işaretlerden en az ikisi birden geçmesi, metnin güvenilir bir içindekiler listesi
+    /// olmadığına işarettir (bkz. `CheckProductUseCase.nutritionTableMarkerCount` kullanımı).
+    private static let nutritionTableMarkerPatterns = [
+        "enerji", "kcal", "kj", "karbonhidrat", "besin\\s+ogeleri", "doymus\\s+yag", "protein"
+    ]
+
     private static let trimCharacterSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-"))
 
     static func extract(from text: String) -> String {
@@ -36,6 +45,15 @@ enum IngredientsSectionExtractor {
     /// sayılmasın diye çağıran taraf (bkz. `CheckIngredientsTextUseCase`) bunu kullanır.
     static func headingFound(in text: String) -> Bool {
         firstMatchCharacterRange(for: startMarkerPatterns, in: fold(text)) != nil
+    }
+
+    /// Metinde kaç FARKLI besin değerleri tablosu işareti (enerji, kcal, karbonhidrat vb.)
+    /// geçtiğini sayar (bkz. `nutritionTableMarkerPatterns`).
+    static func nutritionTableMarkerCount(in text: String) -> Int {
+        let normalizedText = fold(text)
+        return nutritionTableMarkerPatterns.filter {
+            firstMatchCharacterRange(for: [$0], in: normalizedText) != nil
+        }.count
     }
 
     private static let asciiFoldMap: [Character: Character] = [

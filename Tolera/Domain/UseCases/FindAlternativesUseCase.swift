@@ -80,13 +80,7 @@ struct FindAlternativesUseCase {
                     }
                 )
                 didAnyCategorySucceed = true
-                #if DEBUG
-                print("[Alt][TANI] kategori='\(category)' -> \(candidates.count) aday geldi")
-                #endif
             } catch {
-                #if DEBUG
-                print("[Alt][TANI] kategori='\(category)' -> HATA: \(error)")
-                #endif
                 // Bu kategori seviyesi başarısız oldu; bir üst kategoriyle devam edilir.
                 continue
             }
@@ -133,13 +127,7 @@ struct FindAlternativesUseCase {
                         self.isEliminated(byIngredientsText: text, userAllergens: userAllergens)
                     }
                 )
-                #if DEBUG
-                print("[Alt][TANI] yedek metin arama='\(fallbackText)' -> \(candidates.count) aday geldi")
-                #endif
             } catch {
-                #if DEBUG
-                print("[Alt][TANI] yedek metin arama='\(fallbackText)' -> HATA: \(error)")
-                #endif
                 throw error
             }
             appendSafeAlternatives(
@@ -152,10 +140,6 @@ struct FindAlternativesUseCase {
                 seenNameBrandKeys: &seenNameBrandKeys
             )
         }
-
-        #if DEBUG
-        print("[Alt][TANI] sonuç: \(alternatives.count) güvenli alternatif döndü")
-        #endif
 
         return alternatives
     }

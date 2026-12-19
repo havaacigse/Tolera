@@ -92,12 +92,31 @@ struct CheckProductUseCase {
         let unknownDueToMissingOfficialData = noIngredientsText
         let unknownDueToUncheckedCustomTerms = !customTerms.isEmpty && noIngredientsText
 
+        // OFF'ta `ingredients_text` alanına yanlışlıkla gerçek içindekiler yerine besin
+        // değerleri tablosu girilmiş olabilir (metin dolu ama anlamsız, bkz. "Mis Süt" barkodu
+        // 8682214709393): anahtar kelime taraması hiçbir şey bulamadığı için bu da yanlışlıkla
+        // "safe" sayılırdı. En az iki besin değerleri işareti varsa metin güvenilmez.
+        let unknownDueToNutritionTableOnlyText = IngredientsSectionExtractor.nutritionTableMarkerCount(
+            in: product.ingredientsText ?? ""
+        ) >= 2
+
+        // Ürün adı da (mevcut istisnalar — "badem sütü" vb. — geçerli kalarak) taranır: adda
+        // kullanıcının alerjeni geçiyor ama içindekiler bunu doğrulamıyorsa (bu noktaya kadar
+        // matchedAllergens/matchedTraces boş olduğundan içindekilerde zaten yok demektir),
+        // içindekiler eksik/yanlış olabilir — safe yerine unknown dönülür.
+        let nameDetection = detector.detect(in: product.name)
+        let nameMentionedAllergens = nameDetection.contains.union(nameDetection.mayContain)
+        let unknownDueToUnconfirmedNameAllergen = !nameMentionedAllergens.intersection(userAllergens).isEmpty
+
         let status = AllergenMatchStatusResolver.resolve(
             matchedAllergens: matchedAllergens,
             matchedTraces: matchedTraces,
             matchedCustomTerms: matchedCustomTerms,
             strictAllergens: strictAllergens,
-            fallback: (unknownDueToMissingOfficialData || unknownDueToUncheckedCustomTerms) ? .unknown : .safe
+            fallback: (unknownDueToMissingOfficialData
+                || unknownDueToUncheckedCustomTerms
+                || unknownDueToNutritionTableOnlyText
+                || unknownDueToUnconfirmedNameAllergen) ? .unknown : .safe
         )
 
         // "Neden bu sonuç?" için: metinden gelen tetikleyen ifade varsa onu kullan,
@@ -106,6 +125,14 @@ struct CheckProductUseCase {
         for allergen in matchedAllergens.union(matchedTraces) {
             allergenReasons[allergen] = detection.reasons[allergen] ?? "Open Food Facts etiketi"
         }
+
+        // Bu iki bayrak SADECE sonuç gerçekten bu sebeplerden unknown olduysa true olur
+        // (ör. metinde besin tablosu işareti olsa bile ayrıca gerçek bir alerjen eşleştiyse
+        // status zaten unsafe/caution'dur, bu durumda bayraklar false kalır).
+        let isNutritionTableOnlyText = status == .unknown && unknownDueToNutritionTableOnlyText
+        let unconfirmedNameAllergens = status == .unknown && unknownDueToUnconfirmedNameAllergen
+            ? nameMentionedAllergens.intersection(userAllergens)
+            : []
 
         return ProductCheckResult(
             product: product,
@@ -117,6 +144,8 @@ struct CheckProductUseCase {
             isCosmeticNotSupported: false,
             isProfileEmpty: false,
             isMissingIngredientsHeading: false,
+            isNutritionTableOnlyText: isNutritionTableOnlyText,
+            unconfirmedNameAllergens: unconfirmedNameAllergens,
             allergenReasons: allergenReasons
         )
     }

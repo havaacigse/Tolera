@@ -40,40 +40,12 @@ final class ProductRepositoryImpl: ProductRepository {
                 let dto = try await beautyService.fetchProduct(barcode: barcode)
                 return try domainProduct(from: dto)
             } catch {
-                #if DEBUG
-                print("[Repo][TANI] barkod=\(barcode) (beauty) -> \(debugDescription(of: error))")
-                #endif
                 throw map(error)
             }
         } catch {
-            #if DEBUG
-            print("[Repo][TANI] barkod=\(barcode) (food) -> \(debugDescription(of: error))")
-            #endif
             throw map(error)
         }
     }
-
-    #if DEBUG
-    /// Sadece tanı amaçlı: yakalanan ham hatayı, hangi `ProductError` case'ine eşlendiğini
-    /// ve `decoding` ise alttaki `DecodingError`'ın (hangi alan/key olduğunu gösteren) tam
-    /// açıklamasını birleştirip okunabilir tek satır döndürür.
-    private func debugDescription(of error: Error) -> String {
-        let mapped = map(error)
-        guard let offError = error as? OFFServiceError else {
-            return "ProductError.\(mapped) (ham hata: \(error))"
-        }
-        switch offError {
-        case .productNotFound:
-            return "ProductError.notFound"
-        case .network(let underlying):
-            return "ProductError.network (ham: \(underlying))"
-        case .invalidResponse:
-            return "ProductError.unknown (invalidResponse)"
-        case .decoding(let underlying):
-            return "ProductError.unknown (decoding: \(underlying))"
-        }
-    }
-    #endif
 
     func products(
         inCategory category: String,
@@ -201,9 +173,6 @@ final class ProductRepositoryImpl: ProductRepository {
 
             guard eliminatedByIngredientsText(combinedText) else { return candidate.barcode }
 
-            #if DEBUG
-            print("[Repo][TANI] aday barkod=\(candidate.barcode) -> ÖN ELEME (arama metninde kullanıcı alerjeni bulundu, detay istenmedi)")
-            #endif
             return nil
         }
 
@@ -239,9 +208,6 @@ final class ProductRepositoryImpl: ProductRepository {
                     nextIndex += 1
 
                     if let cached = candidateProductCache[candidateBarcode] {
-                        #if DEBUG
-                        print("[Repo][TANI] aday barkod=\(candidateBarcode) -> önbellekten (ikinci istek yapılmadı)")
-                        #endif
                         productsByIndex[index] = cached
                         continue
                     }
@@ -251,14 +217,8 @@ final class ProductRepositoryImpl: ProductRepository {
                             let product = try await self.product(barcode: candidateBarcode)
                             return (index, product, false)
                         } catch ProductError.notFound {
-                            #if DEBUG
-                            print("[Repo][TANI] aday barkod=\(candidateBarcode) -> notFound (atlanıyor)")
-                            #endif
                             return (index, nil, false)
                         } catch {
-                            #if DEBUG
-                            print("[Repo][TANI] aday barkod=\(candidateBarcode) -> YÜK HATASI: \(error)")
-                            #endif
                             return (index, nil, true)
                         }
                     }

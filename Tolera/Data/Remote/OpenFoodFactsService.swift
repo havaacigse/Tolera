@@ -34,22 +34,12 @@ final class OpenFoodFactsService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            #if DEBUG
-            print("[OFF][TANI] GET \(url.absoluteString) -> AĞ HATASI: \(error)")
-            #endif
             throw OFFServiceError.network(error)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            #if DEBUG
-            print("[OFF][TANI] GET \(url.absoluteString) -> HTTPURLResponse değil: \(response)")
-            #endif
             throw OFFServiceError.invalidResponse
         }
-
-        #if DEBUG
-        print("[OFF][TANI] GET \(url.absoluteString) -> status=\(httpResponse.statusCode)")
-        #endif
 
         if httpResponse.statusCode == 404 {
             throw OFFServiceError.productNotFound
@@ -63,9 +53,6 @@ final class OpenFoodFactsService {
         do {
             decoded = try JSONDecoder().decode(OFFProductResponseDTO.self, from: data)
         } catch {
-            #if DEBUG
-            print("[OFF][TANI] GET \(url.absoluteString) -> DECODE HATASI: \(error)")
-            #endif
             throw OFFServiceError.decoding(error)
         }
 

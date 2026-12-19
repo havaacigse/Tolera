@@ -57,6 +57,8 @@ enum WarningSentenceAllergenMerger {
             isCosmeticNotSupported: result.isCosmeticNotSupported,
             isProfileEmpty: result.isProfileEmpty,
             isMissingIngredientsHeading: result.isMissingIngredientsHeading,
+            isNutritionTableOnlyText: result.isNutritionTableOnlyText,
+            unconfirmedNameAllergens: result.unconfirmedNameAllergens,
             allergenReasons: reasons
         )
     }

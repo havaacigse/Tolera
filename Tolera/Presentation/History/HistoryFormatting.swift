@@ -81,6 +81,16 @@ enum HistoryFormatting {
         if result.isMissingIngredientsHeading {
             return "İçindekiler başlığı metinde bulunamadı, bu yüzden sonuç güvenilir sayılmadı."
         }
+        if result.isNutritionTableOnlyText {
+            return "Bu üründe içindekiler yerine besin tablosu kayıtlı. İçindekileri fotoğrafla."
+        }
+        if !result.unconfirmedNameAllergens.isEmpty {
+            let names = result.unconfirmedNameAllergens
+                .sorted { $0.displayName < $1.displayName }
+                .map(\.displayName)
+                .joined(separator: ", ")
+            return "Ürün adında \(names) geçiyor ama içindekilerde bulunamadı. Etiketi kontrol et."
+        }
         let noIngredientsText = result.product.ingredientsText?.isEmpty ?? true
         if noIngredientsText {
             return "Bu ürün için içindekiler bilgisi yok."

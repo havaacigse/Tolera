@@ -435,44 +435,55 @@ struct SearchView: View {
         .buttonStyle(.bordered)
     }
 
+    /// Barkod hafızası yolunda (bkz. `SearchViewModel.search()`) alternatifler hiç
+    /// istenmez: `alternatives` kalıcı olarak nil, `isLoadingAlternatives`/
+    /// `alternativesLoadFailed` hep false kalır. Bu durumda bölüm (başlık dahil) hiç
+    /// gösterilmez — "istendi ama boş döndü" (alternatives == []) durumundan farklı
+    /// olarak burada gösterilecek anlamlı bir bilgi yok.
+    private var alternativesWereRequested: Bool {
+        viewModel.isLoadingAlternatives || viewModel.alternativesLoadFailed || viewModel.alternatives != nil
+    }
+
     @ViewBuilder
     private var alternativesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Bunun yerine deneyebileceklerin")
-                .font(.headline)
+        if alternativesWereRequested {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Bunun yerine deneyebileceklerin")
+                    .font(.headline)
 
-            if viewModel.isLoadingAlternatives {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-            } else if viewModel.alternativesLoadFailed {
-                Text("Alternatifler şu an yüklenemedi.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else if let alternatives = viewModel.alternatives {
-                if alternatives.isEmpty {
-                    Text("Bu ürün için alternatif bulunamadı.")
+                if viewModel.isLoadingAlternatives {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                } else if viewModel.alternativesLoadFailed {
+                    Text("Alternatifler şu an yüklenemedi.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                } else {
-                    Text("Seçtiğin hassasiyetlerin hiçbirini içermiyor.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                } else if let alternatives = viewModel.alternatives {
+                    if alternatives.isEmpty {
+                        Text("Bu ürün için alternatif bulunamadı.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Seçtiğin hassasiyetlerin hiçbirini içermiyor.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
 
-                    VStack(spacing: 0) {
-                        ForEach(Array(alternatives.enumerated()), id: \.element.id) { index, alternative in
-                            if index > 0 {
-                                Divider().padding(.leading, 70)
+                        VStack(spacing: 0) {
+                            ForEach(Array(alternatives.enumerated()), id: \.element.id) { index, alternative in
+                                if index > 0 {
+                                    Divider().padding(.leading, 70)
+                                }
+                                Button {
+                                    selectedAlternative = alternative
+                                } label: {
+                                    alternativeRow(for: alternative)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            Button {
-                                selectedAlternative = alternative
-                            } label: {
-                                alternativeRow(for: alternative)
-                            }
-                            .buttonStyle(.plain)
                         }
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                     }
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
         }

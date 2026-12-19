@@ -181,6 +181,7 @@ struct ProductResultView: View {
                     Button(isIngredientsExpanded ? "Daralt" : "Tamamını göster") {
                         isIngredientsExpanded.toggle()
                     }
+                    .buttonStyle(.plain)
                     .font(.caption.bold())
                     .foregroundStyle(Color(hex: 0x2F7A57))
                 }

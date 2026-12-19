@@ -115,6 +115,8 @@ struct HistoryFormattingTests {
         isCosmeticNotSupported: Bool = false,
         isProfileEmpty: Bool = false,
         isMissingIngredientsHeading: Bool = false,
+        isNutritionTableOnlyText: Bool = false,
+        unconfirmedNameAllergens: Set<Allergen> = [],
         allergenReasons: [Allergen: String] = [:]
     ) -> ProductCheckResult {
         ProductCheckResult(
@@ -127,6 +129,8 @@ struct HistoryFormattingTests {
             isCosmeticNotSupported: isCosmeticNotSupported,
             isProfileEmpty: isProfileEmpty,
             isMissingIngredientsHeading: isMissingIngredientsHeading,
+            isNutritionTableOnlyText: isNutritionTableOnlyText,
+            unconfirmedNameAllergens: unconfirmedNameAllergens,
             allergenReasons: allergenReasons
         )
     }
@@ -203,5 +207,17 @@ struct HistoryFormattingTests {
     func unknownReasonTextExplainsUnrecognizedTextAsLastResort() {
         let result = makeResult(ingredientsText: "some unrecognized text", status: .unknown)
         #expect(HistoryFormatting.unknownReasonText(for: result) == "İçindekiler metni anlaşılamadı (desteklenmeyen bir dilde olabilir).")
+    }
+
+    @Test("Besin değerleri tablosu kaynaklı unknown nedeni açıkça belirtir")
+    func unknownReasonTextExplainsNutritionTableOnlyText() {
+        let result = makeResult(status: .unknown, isNutritionTableOnlyText: true)
+        #expect(HistoryFormatting.unknownReasonText(for: result) == "Bu üründe içindekiler yerine besin tablosu kayıtlı. İçindekileri fotoğrafla.")
+    }
+
+    @Test("Ürün adı/içindekiler çelişkisi kaynaklı unknown nedeni alerjen adıyla açıkça belirtir")
+    func unknownReasonTextExplainsUnconfirmedNameAllergen() {
+        let result = makeResult(status: .unknown, unconfirmedNameAllergens: [.milk])
+        #expect(HistoryFormatting.unknownReasonText(for: result) == "Ürün adında Süt ve Süt Ürünleri (Laktoz Dahil) geçiyor ama içindekilerde bulunamadı. Etiketi kontrol et.")
     }
 }

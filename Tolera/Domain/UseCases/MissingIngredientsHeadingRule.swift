@@ -23,6 +23,8 @@ enum MissingIngredientsHeadingRule {
             isCosmeticNotSupported: result.isCosmeticNotSupported,
             isProfileEmpty: result.isProfileEmpty,
             isMissingIngredientsHeading: true,
+            isNutritionTableOnlyText: result.isNutritionTableOnlyText,
+            unconfirmedNameAllergens: result.unconfirmedNameAllergens,
             allergenReasons: result.allergenReasons
         )
     }
