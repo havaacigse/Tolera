@@ -56,6 +56,23 @@ enum IngredientsSectionExtractor {
         }.count
     }
 
+    /// Metindeki rakam karakterlerinin, boşluk olmayan karakterlere oranı (0...1). Barkod/
+    /// ağırlık damgası gibi anlamsız metinlerde bu oran yüksek olur (bkz. `CheckProductUseCase`).
+    static func digitRatio(in text: String) -> Double {
+        let nonSpace = text.filter { !$0.isWhitespace }
+        guard !nonSpace.isEmpty else { return 0 }
+        let digitCount = nonSpace.filter(\.isNumber).count
+        return Double(digitCount) / Double(nonSpace.count)
+    }
+
+    /// Metindeki, en az 3 harf içeren (gerçek bir kelime olma ihtimali yüksek) kelimeleri
+    /// sırayla döndürür. Tek harfli/kısa parçalar (rakam, birim, noktalama) sayılmaz.
+    static func meaningfulWords(in text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { $0.filter(\.isLetter).count >= 3 }
+    }
+
     private static let asciiFoldMap: [Character: Character] = [
         "ı": "i", "İ": "i", "I": "i",
         "ğ": "g", "Ğ": "g",

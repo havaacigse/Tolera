@@ -7,10 +7,11 @@ import Foundation
 /// metni boşsa, VEYA metin var ama dil anlaşılamadığı için sonuç "unknown" döndüyse.
 /// Yönlendirilmez: kozmetik ürünse (henüz desteklenmiyor), kullanıcının profili boşsa
 /// (önce profil uyarısı gösterilmeli, OCR'a gitmek anlamsız olur), VEYA "unknown" besin
-/// değerleri tablosu/ürün adı çelişkisi kaynaklıysa (bkz. `ProductCheckResult.isNutritionTableOnlyText`,
-/// `unconfirmedNameAllergens`) — bu durumlarda fotoğraf çekmek sorunu çözmez, çünkü OFF'un
-/// metni zaten dolu, sadece yanlış/eksik; kullanıcı normal sonuç ekranını ve "İçindekileri
-/// Fotoğrafla" butonunu görmeli.
+/// değerleri tablosu/ürün adı çelişkisi/anlamsız metin/kategori çelişkisi kaynaklıysa (bkz.
+/// `ProductCheckResult.isNutritionTableOnlyText`, `unconfirmedNameAllergens`,
+/// `isMeaninglessIngredientsText`, `categoryAllergenConflict`) — bu durumlarda fotoğraf
+/// çekmek sorunu çözmez, çünkü OFF'un metni zaten dolu, sadece yanlış/eksik; kullanıcı normal
+/// sonuç ekranını ve "İçindekileri Fotoğrafla" butonunu görmeli.
 enum IngredientsScanRedirectPolicy {
     static func shouldRedirectToIngredientsScan(
         isProductNotFound: Bool,
@@ -25,11 +26,15 @@ enum IngredientsScanRedirectPolicy {
 
         if result.product.ingredientsText?.isEmpty ?? true { return true }
 
-        guard !result.isNutritionTableOnlyText, result.unconfirmedNameAllergens.isEmpty else { return false }
+        guard !result.isNutritionTableOnlyText,
+              result.unconfirmedNameAllergens.isEmpty,
+              !result.isMeaninglessIngredientsText,
+              result.categoryAllergenConflict == nil
+        else { return false }
 
-        // Bu noktada metin var, kozmetik değil, profil boş değil, besin tablosu/ad çelişkisi
-        // de değil: kalan tek "unknown" sebebi dil anlaşılamaması olabilir (bkz.
-        // `IngredientAllergenDetector`).
+        // Bu noktada metin var, kozmetik değil, profil boş değil, besin tablosu/ad çelişkisi/
+        // anlamsız metin/kategori çelişkisi de değil: kalan tek "unknown" sebebi dil
+        // anlaşılamaması olabilir (bkz. `IngredientAllergenDetector`).
         return result.status == .unknown
     }
 }

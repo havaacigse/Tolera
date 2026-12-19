@@ -91,6 +91,13 @@ enum HistoryFormatting {
                 .joined(separator: ", ")
             return "Ürün adında \(names) geçiyor ama içindekilerde bulunamadı. Etiketi kontrol et."
         }
+        if result.isMeaninglessIngredientsText {
+            return "İçindekiler bilgisi eksik ya da okunamıyor. İçindekileri fotoğrafla."
+        }
+        if let conflict = result.categoryAllergenConflict {
+            return "Bu ürün \(conflict.categoryDisplayName) olarak kayıtlı ama içindekilerde "
+                + "\(conflict.allergen.displayName) bulunamadı. Etiketi kontrol et."
+        }
         let noIngredientsText = result.product.ingredientsText?.isEmpty ?? true
         if noIngredientsText {
             return "Bu ürün için içindekiler bilgisi yok."

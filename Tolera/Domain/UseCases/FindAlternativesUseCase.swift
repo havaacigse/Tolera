@@ -15,7 +15,13 @@ struct FindAlternativesUseCase {
     private let ingredientAllergenDetector = IngredientAllergenDetector()
 
     private let maxResults = 5
-    private let maxCategoryLevelsUp = 2
+    /// Kural A: en fazla 1 seviye yukarı çıkılır. Gerçek OFF verisiyle ölçüldü: 2 seviye
+    /// yukarı çıkmak, OFF'un kendi hatalı kategori etiketlemesi yüzünden tamamen alakasız
+    /// sonuçlara yol açabiliyordu (ör. bir süt-içecek tozu ürününün kategori kuyruğunda
+    /// "en:olive-oils" gibi alakasız bir etiket de vardı, 2 seviye yukarı çıkınca 5/5 zeytinyağı
+    /// "alternatif" diye önerilmişti). 1 seviyeyle sınırlamak bu riski azaltır; gerçekten aynı
+    /// türden ürünler (ör. mayonez) zaten en spesifik kategoriden bulunduğu için etkilenmez.
+    private let maxCategoryLevelsUp = 1
 
     /// Kategori ağacında üst seviyeye çıkarken bu kategorilere ASLA çıkılmaz: bunlar
     /// ürün türünden bağımsız, çok geniş "her şeyi" kapsayan kategoriler olduğundan
@@ -26,6 +32,31 @@ struct FindAlternativesUseCase {
         "en:plant-based-foods", "en:plant-based-foods-and-beverages",
         "en:foods", "en:groceries"
     ]
+
+    /// Bitkisel sütler süte alternatif sayılır: SADECE "en:milks" için — "en:dairies" tek
+    /// başına yetmez (ör. peynir "en:dairies" altındadır ama süt değildir, bitkisel süt ona
+    /// "alternatif" sayılmamalı). Kategori aramasında orijinal "en:milks" içeriyorsa eşdeğer
+    /// kategori de doğrudan denenir (`categoriesFromMostSpecific`); isim tabanlı yedek
+    /// aramanın kategori-alaka filtresinde de (`appendSafeAlternatives`) bu eşleşme geçerli
+    /// sayılır. Güvenlik kontrolünü ASLA yumuşatmaz — aday yine `CheckProductUseCase`'ten
+    /// `.safe` geçmek zorundadır. Başka bir eşdeğerlik eklenmedi.
+    private static let categoryEquivalents: [String: [String]] = [
+        "en:milks": ["en:plant-milks", "en:milk-substitutes"]
+    ]
+
+    /// Bitkisel süt kategorisindeki (en:plant-milks/en:milk-substitutes) bir aday, SADECE
+    /// adında (Türkçe küçük harf, kelime başı) bu belirteçlerden biri geçiyorsa "süt
+    /// alternatifi" sayılır — aksi halde kategori etiketi yanıltıcı olabilir (ör. "Boza" bu
+    /// kategoride olsa da adı süt/içecek çağrışımı yapmıyor). "içecek" yerine "içece" kullanıldı
+    /// ki Türkçe ünsüz yumuşaması nedeniyle "içeceği" gibi çekimli hallerde de kelime başı
+    /// eşleşmesi çalışsın (bkz. `TurkishWordMatcher.matchesWordStart`, salt literal önek arar).
+    private static let plantMilkCategories: Set<String> = ["en:plant-milks", "en:milk-substitutes"]
+    private static let plantMilkNameMarkers = ["süt", "içece", "milk", "drink"]
+
+    private static func nameIndicatesMilkEquivalent(_ name: String) -> Bool {
+        let normalizedName = TurkishWordMatcher.normalize(name)
+        return plantMilkNameMarkers.contains { TurkishWordMatcher.matchesWordStart(keyword: $0, in: normalizedName) }
+    }
 
     /// Ürün adında, marka kelimeleri ve "anlamsız" kelimeler (sadece sayı, ya da
     /// "g"/"kg"/"ml" gibi kısa birim kısaltmaları) sayılmaz — bir ürün adı genelde
@@ -90,6 +121,7 @@ struct FindAlternativesUseCase {
                 userAllergens: userAllergens,
                 customTerms: customTerms,
                 strictAllergens: strictAllergens,
+                requireNarrowCategoryOverlapWith: nil,
                 into: &alternatives,
                 seenBarcodes: &seenBarcodes,
                 seenNameBrandKeys: &seenNameBrandKeys
@@ -135,6 +167,7 @@ struct FindAlternativesUseCase {
                 userAllergens: userAllergens,
                 customTerms: customTerms,
                 strictAllergens: strictAllergens,
+                requireNarrowCategoryOverlapWith: product,
                 into: &alternatives,
                 seenBarcodes: &seenBarcodes,
                 seenNameBrandKeys: &seenNameBrandKeys
@@ -148,15 +181,31 @@ struct FindAlternativesUseCase {
     /// boşluklu ada sahip olanlar, daha önce görülenler (barkod ya da aynı ad+marka — OFF'ta
     /// aynı ürün farklı barkodlarla birden fazla kayıtlı olabiliyor) ve `CheckProductUseCase`
     /// sonucu `.safe` olmayanlar (unsafe/caution/unknown — belirsiz ASLA önerilmez) elenir.
+    ///
+    /// `requireNarrowCategoryOverlapWith`: SADECE isim tabanlı yedek arama (serbest metin)
+    /// için verilir. İsim araması tek bir kelimeyle (ör. "süt") OFF'ta metin eşleşmesi yaptığı
+    /// için, orijinal ürünle ALAKASIZ ama aynı kelimeyi adında taşıyan ürünler de dönebilir
+    /// (ör. "Tam Yağlı Süt" için "Süt Mısır" — mısırın bir çeşidi, süt ürünü değil). Bu yüzden
+    /// adayın `categories_tags`'i, orijinalin GENİŞ olmayan (`excludedBroadCategories`)
+    /// kategorilerinden en az biriyle örtüşmüyorsa elenir. Orijinalin hiç dar kategorisi
+    /// yoksa (kategori hiç yok ya da hepsi geniş) karşılaştıracak veri olmadığından bu kural
+    /// uygulanmaz. Kategori aramasından gelen adaylar zaten kendi kategorisinden geldiği için
+    /// bu parametre `nil` verilir, hiç etkilenmezler.
     private func appendSafeAlternatives(
         from candidates: [Product],
         userAllergens: Set<Allergen>,
         customTerms: [String],
         strictAllergens: Set<Allergen>,
+        requireNarrowCategoryOverlapWith originalProduct: Product?,
         into alternatives: inout [Product],
         seenBarcodes: inout Set<String>,
         seenNameBrandKeys: inout Set<String>
     ) {
+        let originalNarrowCategories = originalProduct.map { original -> Set<String> in
+            let base = Set(original.categories).subtracting(Self.excludedBroadCategories)
+            return base.union(base.flatMap { Self.categoryEquivalents[$0] ?? [] })
+        }
+
         for candidate in candidates {
             guard alternatives.count < maxResults else { break }
             guard !seenBarcodes.contains(candidate.barcode) else { continue }
@@ -167,6 +216,14 @@ struct FindAlternativesUseCase {
             let nameBrandKey = Self.nameBrandKey(for: candidate)
             guard !seenNameBrandKeys.contains(nameBrandKey) else { continue }
             seenNameBrandKeys.insert(nameBrandKey)
+
+            if let originalNarrowCategories, !originalNarrowCategories.isEmpty {
+                guard !originalNarrowCategories.isDisjoint(with: Set(candidate.categories)) else { continue }
+            }
+
+            if !Self.plantMilkCategories.isDisjoint(with: Set(candidate.categories)) {
+                guard Self.nameIndicatesMilkEquivalent(candidate.name) else { continue }
+            }
 
             let result = checkProductUseCase.execute(
                 product: candidate,
@@ -216,9 +273,23 @@ struct FindAlternativesUseCase {
     /// En spesifik kategoriden (dizinin son elemanı) başlayıp en fazla 2 üst seviyeye
     /// çıkan kategori listesini döndürür (ör. ["biscuits", "biscuits-and-cakes", "snacks"]),
     /// `excludedBroadCategories`'teki aşırı geniş kategoriler bu listeden çıkarılmış olarak.
+    /// Listedeki bir kategorinin `categoryEquivalents`'ta eşdeğeri varsa (ör. "en:milks" →
+    /// "en:plant-milks"), o da hemen ardından (metin aramasını beklemeden) eklenir.
     private func categoriesFromMostSpecific(_ categories: [String]) -> [String] {
         let levelCount = min(1 + maxCategoryLevelsUp, categories.count)
-        return categories.suffix(levelCount).reversed().filter { !Self.excludedBroadCategories.contains($0) }
+        let base = categories.suffix(levelCount).reversed().filter { !Self.excludedBroadCategories.contains($0) }
+
+        var result: [String] = []
+        var seen: Set<String> = []
+        for category in base {
+            if seen.insert(category).inserted {
+                result.append(category)
+            }
+            for equivalent in Self.categoryEquivalents[category] ?? [] where seen.insert(equivalent).inserted {
+                result.append(equivalent)
+            }
+        }
+        return result
     }
 
     /// Ürün adındaki, marka kelimeleri ve `nonMeaningfulNameWords`/sadece sayılardan oluşan

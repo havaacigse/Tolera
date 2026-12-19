@@ -7,7 +7,8 @@ struct CheckProductUseCaseTests {
         traces: Set<Allergen> = [],
         ingredientsText: String? = "su, şeker",
         type: ProductType = .food,
-        name: String = "Test Ürünü"
+        name: String = "Test Ürünü",
+        categories: [String] = []
     ) -> Product {
         Product(
             barcode: "0000000000000",
@@ -17,7 +18,7 @@ struct CheckProductUseCaseTests {
             ingredientsText: ingredientsText,
             allergens: allergens,
             traces: traces,
-            categories: [],
+            categories: categories,
             type: type
         )
     }
@@ -321,5 +322,92 @@ struct CheckProductUseCaseTests {
         #expect(!shouldRedirect)
 
         #expect(HistoryFormatting.unknownReasonText(for: result) == "Bu üründe içindekiler yerine besin tablosu kayıtlı. İçindekileri fotoğrafla.")
+    }
+
+    // MARK: - 7) Anlamsız içindekiler metni ve kategori-içindekiler çelişkisi
+
+    /// Gerçek bir barkod/ağırlık damgası metni ("Danette" vakası): zaten mevcut dil kontrolü
+    /// (NLLanguageRecognizer bu metni Türkçe tanımıyor) bunu `.unknown` yapıyor — bu test
+    /// mevcut davranışı kilitler, yeni kuralın ayrıca tetiklenmesi GEREKMEZ.
+    @Test func danetteBarkodDamgasiMetniSafeDonmez() {
+        let product = makeProduct(ingredientsText: "900 g e 8696368 27 1491!")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+        #expect(result.status == .unknown)
+    }
+
+    /// "beef" tek kelimesi de zaten mevcut dil kontrolünden (bilinen kelime listesinde değil)
+    /// `.unknown` çıkıyor — bu test mevcut davranışı kilitler.
+    @Test func beefTekKelimeSafeDonmez() {
+        let product = makeProduct(ingredientsText: "beef")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+        #expect(result.status == .unknown)
+    }
+
+    /// Yeni kuralın asıl kanıtı: sadece rakamlardan oluşan, 20+ karakterlik bir metin mevcut
+    /// dil kontrolünden GEÇER (NLLanguageRecognizer rakam-only metinde dil tespit edemeyip
+    /// "desteklenir" varsayıyor — bkz. ölçüm) ama yeni rakam-oranı kuralıyla yakalanır.
+    @Test func sadeceRakamlardanOlusanMetinSafeDonmez() {
+        let product = makeProduct(ingredientsText: "12345678901234567890")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+        #expect(result.status == .unknown)
+        #expect(result.isMeaninglessIngredientsText)
+    }
+
+    /// Kategori-içindekiler çelişkisi: "en:yogurts" süt ürünü ima eder ama içindekiler
+    /// metninde ("su, şeker, nişasta") süt hiç geçmiyor — profilde süt varsa unknown olmalı.
+    /// Ad bilerek "yoğurt"/süt kelimesi İÇERMEZ ki ad-çelişkisi kuralıyla karışmasın (bu, ayrı
+    /// bir testte — bkz. `gercekHarrasYogurtDurumundaHemAdHemKategoriCelismesiOlusur`).
+    @Test func yogurtKategorisindeSütBulunamazsaSafeDonmez() {
+        let product = makeProduct(
+            ingredientsText: "su, şeker, nişasta",
+            name: "Meyveli Tatlı",
+            categories: ["en:yogurts"]
+        )
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .unknown)
+        #expect(result.categoryAllergenConflict == ProductCheckResult.CategoryAllergenConflict(categoryDisplayName: "yoğurt", allergen: .milk))
+
+        let shouldRedirect = IngredientsScanRedirectPolicy.shouldRedirectToIngredientsScan(
+            isProductNotFound: false, result: result, isProfileEmpty: false
+        )
+        #expect(!shouldRedirect)
+        #expect(HistoryFormatting.unknownReasonText(for: result) == "Bu ürün yoğurt olarak kayıtlı ama içindekilerde Süt ve Süt Ürünleri (Laktoz Dahil) bulunamadı. Etiketi kontrol et.")
+    }
+
+    /// Kategori-içindekiler çelişkisi SADECE kullanıcının o alerjeni seçtiği durumda geçerli:
+    /// profilde sadece gluten varsa (süt değil), "en:yogurts" çelişkisi görmezden gelinir.
+    @Test func yogurtKategorisindeProfilSadeceGlutenseEtkilenmez() {
+        let product = makeProduct(
+            ingredientsText: "su, şeker, nişasta",
+            name: "Meyveli Tatlı",
+            categories: ["en:yogurts"]
+        )
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.gluten])
+
+        #expect(result.status == .safe)
+        #expect(result.categoryAllergenConflict == nil)
+    }
+
+    /// Gerçek durum: ad "Harras Yoğurt" HEM kategori çelişkisini HEM ad çelişkisini aynı anda
+    /// tetikler (ad "yoğurt" kelimesini içerdiği için) — ikisi birlikte true olabilir (mevcut
+    /// tasarım, bkz. "Mis Süt" örneği); HistoryFormatting'in sırasına göre ad-çelişkisi mesajı
+    /// öncelikli gösterilir. Durum/yönlendirme her iki durumda da aynı (.unknown, yönlendirme yok).
+    @Test func gercekHarrasYogurtDurumundaHemAdHemKategoriCelismesiOlusur() {
+        let product = makeProduct(
+            ingredientsText: "su, şeker, nişasta",
+            name: "Harras Yoğurt",
+            categories: ["en:yogurts"]
+        )
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.milk])
+
+        #expect(result.status == .unknown)
+        #expect(result.unconfirmedNameAllergens == [.milk])
+        #expect(result.categoryAllergenConflict == ProductCheckResult.CategoryAllergenConflict(categoryDisplayName: "yoğurt", allergen: .milk))
+
+        let shouldRedirect = IngredientsScanRedirectPolicy.shouldRedirectToIngredientsScan(
+            isProductNotFound: false, result: result, isProfileEmpty: false
+        )
+        #expect(!shouldRedirect)
     }
 }

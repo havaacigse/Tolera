@@ -59,6 +59,8 @@ enum WarningSentenceAllergenMerger {
             isMissingIngredientsHeading: result.isMissingIngredientsHeading,
             isNutritionTableOnlyText: result.isNutritionTableOnlyText,
             unconfirmedNameAllergens: result.unconfirmedNameAllergens,
+            isMeaninglessIngredientsText: result.isMeaninglessIngredientsText,
+            categoryAllergenConflict: result.categoryAllergenConflict,
             allergenReasons: reasons
         )
     }

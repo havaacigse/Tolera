@@ -9,7 +9,9 @@ struct IngredientsScanRedirectPolicyTests {
         isCosmeticNotSupported: Bool = false,
         isProfileEmpty: Bool = false,
         isNutritionTableOnlyText: Bool = false,
-        unconfirmedNameAllergens: Set<Allergen> = []
+        unconfirmedNameAllergens: Set<Allergen> = [],
+        isMeaninglessIngredientsText: Bool = false,
+        categoryAllergenConflict: ProductCheckResult.CategoryAllergenConflict? = nil
     ) -> ProductCheckResult {
         let product = Product(
             barcode: "123",
@@ -34,8 +36,29 @@ struct IngredientsScanRedirectPolicyTests {
             isMissingIngredientsHeading: false,
             isNutritionTableOnlyText: isNutritionTableOnlyText,
             unconfirmedNameAllergens: unconfirmedNameAllergens,
+            isMeaninglessIngredientsText: isMeaninglessIngredientsText,
+            categoryAllergenConflict: categoryAllergenConflict,
             allergenReasons: [:]
         )
+    }
+
+    @Test("Anlamsız içindekiler metni kaynaklı unknown yönlendirmez")
+    func meaninglessTextUnknownDoesNotRedirect() {
+        let result = makeResult(ingredientsText: "900 g e 8696368 27 1491!", status: .unknown, isMeaninglessIngredientsText: true)
+        let shouldRedirect = IngredientsScanRedirectPolicy.shouldRedirectToIngredientsScan(
+            isProductNotFound: false, result: result, isProfileEmpty: false
+        )
+        #expect(!shouldRedirect)
+    }
+
+    @Test("Kategori-içindekiler çelişkisi kaynaklı unknown yönlendirmez")
+    func categoryAllergenConflictUnknownDoesNotRedirect() {
+        let conflict = ProductCheckResult.CategoryAllergenConflict(categoryDisplayName: "yoğurt", allergen: .milk)
+        let result = makeResult(ingredientsText: "su, şeker, nişasta", status: .unknown, categoryAllergenConflict: conflict)
+        let shouldRedirect = IngredientsScanRedirectPolicy.shouldRedirectToIngredientsScan(
+            isProductNotFound: false, result: result, isProfileEmpty: false
+        )
+        #expect(!shouldRedirect)
     }
 
     @Test("Ürün OFF'ta hiç bulunamadıysa yönlendirilir")

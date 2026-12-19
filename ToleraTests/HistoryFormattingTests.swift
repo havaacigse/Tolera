@@ -117,6 +117,8 @@ struct HistoryFormattingTests {
         isMissingIngredientsHeading: Bool = false,
         isNutritionTableOnlyText: Bool = false,
         unconfirmedNameAllergens: Set<Allergen> = [],
+        isMeaninglessIngredientsText: Bool = false,
+        categoryAllergenConflict: ProductCheckResult.CategoryAllergenConflict? = nil,
         allergenReasons: [Allergen: String] = [:]
     ) -> ProductCheckResult {
         ProductCheckResult(
@@ -131,6 +133,8 @@ struct HistoryFormattingTests {
             isMissingIngredientsHeading: isMissingIngredientsHeading,
             isNutritionTableOnlyText: isNutritionTableOnlyText,
             unconfirmedNameAllergens: unconfirmedNameAllergens,
+            isMeaninglessIngredientsText: isMeaninglessIngredientsText,
+            categoryAllergenConflict: categoryAllergenConflict,
             allergenReasons: allergenReasons
         )
     }
@@ -219,5 +223,18 @@ struct HistoryFormattingTests {
     func unknownReasonTextExplainsUnconfirmedNameAllergen() {
         let result = makeResult(status: .unknown, unconfirmedNameAllergens: [.milk])
         #expect(HistoryFormatting.unknownReasonText(for: result) == "Ürün adında Süt ve Süt Ürünleri (Laktoz Dahil) geçiyor ama içindekilerde bulunamadı. Etiketi kontrol et.")
+    }
+
+    @Test("unknown alt başlığı: anlamsız içindekiler metni")
+    func unknownReasonTextExplainsMeaninglessIngredientsText() {
+        let result = makeResult(status: .unknown, isMeaninglessIngredientsText: true)
+        #expect(HistoryFormatting.unknownReasonText(for: result) == "İçindekiler bilgisi eksik ya da okunamıyor. İçindekileri fotoğrafla.")
+    }
+
+    @Test("unknown alt başlığı: kategori-içindekiler çelişkisi")
+    func unknownReasonTextExplainsCategoryAllergenConflict() {
+        let conflict = ProductCheckResult.CategoryAllergenConflict(categoryDisplayName: "yoğurt", allergen: .milk)
+        let result = makeResult(status: .unknown, categoryAllergenConflict: conflict)
+        #expect(HistoryFormatting.unknownReasonText(for: result) == "Bu ürün yoğurt olarak kayıtlı ama içindekilerde Süt ve Süt Ürünleri (Laktoz Dahil) bulunamadı. Etiketi kontrol et.")
     }
 }

@@ -28,9 +28,22 @@ struct ProductCheckResult {
     /// Ürün adında geçen ama içindekiler metninde/OFF etiketlerinde doğrulanamayan kullanıcı
     /// alerjenleri (bkz. `CheckProductUseCase`). Boşsa bu sebep geçerli değildir.
     let unconfirmedNameAllergens: Set<Allergen>
+    /// İçindekiler metni boş değil ama anlamsız/okunamıyor (barkod/ağırlık damgası, tek
+    /// bilinmeyen kelime vb. — bkz. `IngredientsSectionExtractor.digitRatio`/`meaningfulWords`,
+    /// `CheckProductUseCase`). `IngredientsScanRedirectPolicy` bu durumda OCR'a yönlendirmez.
+    let isMeaninglessIngredientsText: Bool
+    /// Ürünün OFF kategorisi üstü kapalı bir alerjeni ima ediyor (ör. "en:yogurts" → süt) ama
+    /// ne içindekiler metninde ne de OFF etiketlerinde bulunamadı (bkz. `CheckProductUseCase`).
+    /// nil ise bu sebep geçerli değildir.
+    let categoryAllergenConflict: CategoryAllergenConflict?
     /// Eşleşen her alerjen için "neden": metindeki tetikleyen ifade, ya da OFF etiketinden
     /// geldiyse "Open Food Facts etiketi". Sadece matchedAllergens/matchedTraces'teki alerjenleri kapsar.
     let allergenReasons: [Allergen: String]
+
+    struct CategoryAllergenConflict: Equatable {
+        let categoryDisplayName: String
+        let allergen: Allergen
+    }
 
     init(
         product: Product,
@@ -44,6 +57,8 @@ struct ProductCheckResult {
         isMissingIngredientsHeading: Bool,
         isNutritionTableOnlyText: Bool = false,
         unconfirmedNameAllergens: Set<Allergen> = [],
+        isMeaninglessIngredientsText: Bool = false,
+        categoryAllergenConflict: CategoryAllergenConflict? = nil,
         allergenReasons: [Allergen: String]
     ) {
         self.product = product
@@ -57,6 +72,8 @@ struct ProductCheckResult {
         self.isMissingIngredientsHeading = isMissingIngredientsHeading
         self.isNutritionTableOnlyText = isNutritionTableOnlyText
         self.unconfirmedNameAllergens = unconfirmedNameAllergens
+        self.isMeaninglessIngredientsText = isMeaninglessIngredientsText
+        self.categoryAllergenConflict = categoryAllergenConflict
         self.allergenReasons = allergenReasons
     }
 }

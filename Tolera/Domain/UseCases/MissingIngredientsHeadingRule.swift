@@ -25,6 +25,8 @@ enum MissingIngredientsHeadingRule {
             isMissingIngredientsHeading: true,
             isNutritionTableOnlyText: result.isNutritionTableOnlyText,
             unconfirmedNameAllergens: result.unconfirmedNameAllergens,
+            isMeaninglessIngredientsText: result.isMeaninglessIngredientsText,
+            categoryAllergenConflict: result.categoryAllergenConflict,
             allergenReasons: result.allergenReasons
         )
     }

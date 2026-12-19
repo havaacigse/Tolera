@@ -4,6 +4,19 @@ struct CheckProductUseCase {
     private let detector: IngredientAllergenDetector
     private let customTermDetector: CustomTermDetector
 
+    /// OFF kategori etiketinin üstü kapalı ima ettiği alerjen ve Türkçe görünen adı. Küçük,
+    /// açık bir tablo — başka kategori eşlemesi eklenmedi.
+    private static let categoryAllergenImplications: [String: (allergen: Allergen, displayName: String)] = [
+        "en:dairies": (.milk, "süt ürünü"),
+        "en:milks": (.milk, "süt"),
+        "en:yogurts": (.milk, "yoğurt"),
+        "en:cheeses": (.milk, "peynir"),
+        "en:dairy-desserts": (.milk, "süt tatlısı"),
+        "en:breads": (.gluten, "ekmek"),
+        "en:pastas": (.gluten, "makarna"),
+        "en:biscuits": (.gluten, "bisküvi")
+    ]
+
     init(
         detector: IngredientAllergenDetector = IngredientAllergenDetector(),
         customTermDetector: CustomTermDetector = CustomTermDetector()
@@ -108,6 +121,40 @@ struct CheckProductUseCase {
         let nameMentionedAllergens = nameDetection.contains.union(nameDetection.mayContain)
         let unknownDueToUnconfirmedNameAllergen = !nameMentionedAllergens.intersection(userAllergens).isEmpty
 
+        // İçindekiler metni boş değil ama anlamsız/okunamıyor olabilir (ör. "900 g e 8696368
+        // 27 1491!" gibi bir barkod/ağırlık damgası, ya da "beef" gibi tek, bilinmeyen bir
+        // kelime): rakam oranı yüksekse, ya da anlamlı (3+ harfli) kelime sayısı 2'den azsa VE
+        // o tek kelime bilinen bir terim DEĞİLSE (süt, fındık gibi gerçek tek-bileşenli ürünleri
+        // yanlışlıkla yakalamamak için — bkz. ölçüm: clean_v2.parquet'te "kelime sayısı < 2"
+        // tek başına 12/13 yanlış alarm üretiyordu, bilinen-terim istisnasıyla 0'a indi).
+        let ingredientsTextForQualityCheck = product.ingredientsText ?? ""
+        let meaningfulWords = IngredientsSectionExtractor.meaningfulWords(in: ingredientsTextForQualityCheck)
+        let hasHighDigitRatio = IngredientsSectionExtractor.digitRatio(in: ingredientsTextForQualityCheck) > 0.40
+        let hasTooFewMeaningfulWords: Bool
+        switch meaningfulWords.count {
+        case 0:
+            hasTooFewMeaningfulWords = true
+        case 1:
+            hasTooFewMeaningfulWords = detector.detect(in: meaningfulWords[0]).isUnrecognizedLanguage
+        default:
+            hasTooFewMeaningfulWords = false
+        }
+        let unknownDueToMeaninglessText = !ingredientsTextForQualityCheck
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (hasHighDigitRatio || hasTooFewMeaningfulWords)
+
+        // Kategori-içindekiler çelişkisi: OFF kategorisi üstü kapalı bir alerjeni ima ediyor
+        // (ör. "en:yogurts" → süt ürünüdür) ama o alerjen ne içindekiler metninde ne de OFF
+        // etiketlerinde bulunabildi. SADECE kullanıcının gerçekten o alerjeni seçtiği durumda
+        // anlamlıdır — ilgisiz bir alerjen için gereksiz yere "emin değiliz" göstermemeli.
+        let allFoundAllergens = allContains.union(allTraces)
+        let categoryConflict = product.categories.compactMap { category -> (displayName: String, allergen: Allergen)? in
+            guard let implication = Self.categoryAllergenImplications[category],
+                  userAllergens.contains(implication.allergen),
+                  !allFoundAllergens.contains(implication.allergen) else { return nil }
+            return (implication.displayName, implication.allergen)
+        }.first
+
         let status = AllergenMatchStatusResolver.resolve(
             matchedAllergens: matchedAllergens,
             matchedTraces: matchedTraces,
@@ -116,7 +163,9 @@ struct CheckProductUseCase {
             fallback: (unknownDueToMissingOfficialData
                 || unknownDueToUncheckedCustomTerms
                 || unknownDueToNutritionTableOnlyText
-                || unknownDueToUnconfirmedNameAllergen) ? .unknown : .safe
+                || unknownDueToUnconfirmedNameAllergen
+                || unknownDueToMeaninglessText
+                || categoryConflict != nil) ? .unknown : .safe
         )
 
         // "Neden bu sonuç?" için: metinden gelen tetikleyen ifade varsa onu kullan,
@@ -133,6 +182,12 @@ struct CheckProductUseCase {
         let unconfirmedNameAllergens = status == .unknown && unknownDueToUnconfirmedNameAllergen
             ? nameMentionedAllergens.intersection(userAllergens)
             : []
+        let isMeaninglessIngredientsText = status == .unknown && unknownDueToMeaninglessText
+        let categoryAllergenConflict: ProductCheckResult.CategoryAllergenConflict? = status == .unknown
+            ? categoryConflict.map {
+                ProductCheckResult.CategoryAllergenConflict(categoryDisplayName: $0.displayName, allergen: $0.allergen)
+            }
+            : nil
 
         return ProductCheckResult(
             product: product,
@@ -146,6 +201,8 @@ struct CheckProductUseCase {
             isMissingIngredientsHeading: false,
             isNutritionTableOnlyText: isNutritionTableOnlyText,
             unconfirmedNameAllergens: unconfirmedNameAllergens,
+            isMeaninglessIngredientsText: isMeaninglessIngredientsText,
+            categoryAllergenConflict: categoryAllergenConflict,
             allergenReasons: allergenReasons
         )
     }
