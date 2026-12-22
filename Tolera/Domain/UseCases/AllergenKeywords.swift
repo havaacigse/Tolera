@@ -222,6 +222,25 @@ enum AllergenKeywords {
     /// ayrı bir kelime olduğu için zaten bu kurala hiç girmiyor.
     static let chocolateFlavoringWords = ["aroma"]
 
+    /// Kaynağı/içeriği belirtilmemiş "kuruyemiş" ("kuruyemiş izleri içerebilir", "kabuklu
+    /// kuruyemiş" vb.): kelimenin hemen ardından (boşluk hariç) kendi içeriğini açan bir
+    /// parantez/köşeli parantez YOKSA, hem sert kabuklu yemiş (.nuts) hem yer fıstığı
+    /// (.peanuts) için her zaman eser miktar (mayContain) sayılır, asla doğrudan içerik
+    /// (contains) değil — `unspecifiedChocolateWords`/süt kuralıyla aynı mantık. Kelime
+    /// başı eşleşmesi kullanıldığı için "kuruyemişli" gibi ekler de ayrıca kelime listelenmeden
+    /// kapsanır. İçeriği parantezle verilmiş bir kuruyemiş ("kuruyemiş (fındık, badem)") bu
+    /// kurala hiç girmez, mevcut tarama o içeriğe normal şekilde bakar.
+    static let genericNutsTerms = ["kuruyemiş", "kuruyemis", "kuru yemiş", "kuru yemis"]
+
+    /// Kaynağı belirtilmemiş tam kelime "un" ("un, şeker, bitkisel yağ" vb.): tam kelime
+    /// eşleşmesi (`matchesWholeWord`) kullanılır, "kelime başı" DEĞİL — aksi halde "mısır unu"/
+    /// "pirinç unu" gibi "unu" ekli kelimeler de yanlışlıkla eşleşirdi. Eşleşirse gluten için her
+    /// zaman eser miktar (mayContain) sayılır, asla doğrudan içerik (contains) değil —
+    /// `unspecifiedChocolateWords`/`genericNutsTerms` ile aynı mantık. Ürün ayrıca "buğday unu"
+    /// gibi açıkça gluten içeriyorsa `combine()`'daki "mayContain.subtract(contains)" kuralı
+    /// içerik sonucunu korur. "glutensiz"'e dokunmaz; o ayrı bir konudur.
+    static let genericFlourTerms = ["un"]
+
     /// Kısa metinlerde dil tespiti için: bunlardan en az biri geçmeli, yoksa metin
     /// Türkçe/İngilizce dışında bir dil olarak kabul edilir (bkz. `isSupportedLanguage`).
     static let commonGenericIngredientWords = [

@@ -21,6 +21,11 @@ enum HiddenIngredientInfo {
             allergen: .milk
         ),
         Entry(phrases: ["arpa maltı", "arpa malt"], sentence: "arpa gluten içeren bir tahıldır", allergen: .gluten),
+        Entry(
+            phrases: ["çavdar maltı"],
+            sentence: "çavdardan yapılır, çavdar gluten içeren bir tahıldır",
+            allergen: .gluten
+        ),
         Entry(phrases: ["malt"], sentence: "genellikle arpadan elde edilir", allergen: .gluten),
         Entry(phrases: ["bulgur", "irmik"], sentence: "buğdaydan yapılır", allergen: .gluten),
         Entry(phrases: ["durum buğdayı"], sentence: "bir buğday türüdür", allergen: .gluten),
@@ -35,7 +40,14 @@ enum HiddenIngredientInfo {
     /// Yanlış pozitif üretecek ifadeler: aranmadan önce metinden TAMAMEN silinir
     /// (`AllergenKeywords.exceptions` ile aynı desen). Örn. "laktozsuz" kelime-başı
     /// eşleşmesiyle "laktoz" anahtar ifadesini içinde yanlışlıkla barındırır.
-    private static let exclusionPhrases = ["laktozsuz", "buğday maltı", "mısır irmiği", "ayçiçek lesitini"]
+    /// "maltodekstrin"/"maltitol"/"maltoz" (ve İngilizce "maltodextrin" yazımı) gluten
+    /// KAYNAĞI DEĞİLDİR (bkz. `AllergenKeywords.exceptions`), ama bare "malt" kelime-başı
+    /// eşleşmesiyle hepsinin içinde yanlışlıkla barınır — bu yüzden burada da ayrıca silinmesi
+    /// gerekir.
+    private static let exclusionPhrases = [
+        "laktozsuz", "buğday maltı", "mısır irmiği", "ayçiçek lesitini",
+        "maltodekstrin", "maltodextrin", "maltitol", "maltoz"
+    ]
 
     /// Verilen metinde (ör. bir "neden" ifadesi) tablodaki ifadelerden biri varsa, eşleşen
     /// ifadeyi ve açıklama cümlesini döner. Metnin TAMAMI eşleşmek zorunda değildir, sadece bu

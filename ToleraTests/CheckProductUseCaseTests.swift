@@ -420,4 +420,22 @@ struct CheckProductUseCaseTests {
         #expect(result.matchedAllergens == [.milk])
         #expect(result.allergenReasons[.milk] == "% 3,3 yağlı inek sütü")
     }
+
+    @Test("\"...kuruyemiş izleri içerebilir\" yer fıstığı alerjisinde safe dönmez")
+    func unspecifiedNutsTraceWarningPreventsSafeForPeanutProfile() {
+        let product = makeProduct(ingredientsText: "buğday unu, şeker, kuruyemiş izleri içerebilir")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.peanuts])
+
+        #expect(result.status != .safe)
+        #expect(result.matchedTraces.contains(.peanuts))
+    }
+
+    @Test("\"un, şeker, bitkisel yağ, soya lesitini\" gluten alerjisinde safe dönmez")
+    func bareFlourWordPreventsSafeForGlutenProfile() {
+        let product = makeProduct(ingredientsText: "un, şeker, bitkisel yağ, soya lesitini")
+        let result = CheckProductUseCase().execute(product: product, userAllergens: [.gluten])
+
+        #expect(result.status != .safe)
+        #expect(result.matchedTraces.contains(.gluten))
+    }
 }

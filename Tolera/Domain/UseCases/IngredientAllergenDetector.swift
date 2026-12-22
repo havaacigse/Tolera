@@ -336,6 +336,38 @@ struct IngredientAllergenDetector {
             }
         }
 
+        // Kaynağı/içeriği belirtilmemiş "kuruyemiş": kelimenin hemen ardından (boşluk hariç)
+        // kendi içeriğini açan bir parantez/köşeli parantez YOKSA, hem sert kabuklu yemiş hem
+        // yer fıstığı için her zaman eser miktar (mayContain) — asla içerik, fiil ne olursa
+        // olsun (çikolata→süt kuralıyla aynı mantık). Ürün ayrıca açıkça fındık/fıstık
+        // içeriyorsa `combine()`'daki "mayContain.subtract(contains)" kuralı içerik sonucunu
+        // korur (CLAUDE.md: contains > mayContain). İçeriği parantezle verilmiş bir kuruyemiş
+        // ("kuruyemiş (fındık, badem)") bu kurala girmez; mevcut tarama o içeriğe normal bakar.
+        if let keyword = unspecifiedNutsTermKeyword(in: normalized) {
+            forcedTrace.insert(.nuts)
+            forcedTrace.insert(.peanuts)
+            if forcedTraceReasons[.nuts] == nil {
+                forcedTraceReasons[.nuts] = keyword
+            }
+            if forcedTraceReasons[.peanuts] == nil {
+                forcedTraceReasons[.peanuts] = keyword
+            }
+        }
+
+        // Kaynağı belirtilmemiş tam kelime "un": gluten için her zaman eser miktar
+        // (mayContain) — asla içerik. Tam kelime eşleşmesi (`matchesWholeWord`) kullanılır,
+        // kelime başı DEĞİL — aksi halde "mısır unu"/"pirinç unu" gibi ekli kelimeler de
+        // yanlışlıkla eşleşirdi. Ürün ayrıca "buğday unu" gibi açıkça gluten içeriyorsa
+        // `combine()`'daki "mayContain.subtract(contains)" kuralı içerik sonucunu korur.
+        if AllergenKeywords.genericFlourTerms.contains(where: {
+            TurkishWordMatcher.matchesWholeWord(keyword: $0, in: normalized)
+        }) {
+            forcedTrace.insert(.gluten)
+            if forcedTraceReasons[.gluten] == nil {
+                forcedTraceReasons[.gluten] = "un"
+            }
+        }
+
         return (normalized, forcedTrace, forcedTraceReasons)
     }
 
@@ -355,6 +387,29 @@ struct IngredientAllergenDetector {
                     let isFlavoring = AllergenKeywords.chocolateFlavoringWords.contains { rest.hasPrefix($0) }
                     let hasOwnBreakdown = rest.first == "(" || rest.first == "["
                     if !isFlavoring && !hasOwnBreakdown {
+                        return keyword
+                    }
+                }
+                searchRange = found.upperBound..<text.endIndex
+            }
+        }
+        return nil
+    }
+
+    /// `text` içinde içeriği belirtilmemiş bir "kuruyemiş" geçişi varsa eşleşen anahtar
+    /// kelimeyi döndürür (yoksa nil). Her geçiş için: kelime başı eşleşmesi mi (önceki
+    /// karakter harf değilse) ve hemen ardından (baştaki boşluklar atlanarak) "(" veya "["
+    /// GELMİYORSA (içerik parantezle açılmamış) bu geçiş kurala girer.
+    private func unspecifiedNutsTermKeyword(in text: String) -> String? {
+        for keyword in AllergenKeywords.genericNutsTerms {
+            var searchRange = text.startIndex..<text.endIndex
+            while let found = text.range(of: keyword, range: searchRange) {
+                let precededByLetter = found.lowerBound > text.startIndex
+                    && text[text.index(before: found.lowerBound)].isLetter
+                if !precededByLetter {
+                    let rest = text[found.upperBound...].drop { $0 == " " }
+                    let hasOwnBreakdown = rest.first == "(" || rest.first == "["
+                    if !hasOwnBreakdown {
                         return keyword
                     }
                 }

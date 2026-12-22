@@ -182,7 +182,7 @@ final class SearchViewModel {
             } catch let error as ProductError {
                 errorMessage = message(for: error)
             } catch {
-                errorMessage = "Bilinmeyen hata."
+                errorMessage = "Ürün bilgisi şu an alınamadı. Biraz sonra tekrar dene."
             }
             isLoading = false
         }
@@ -386,7 +386,7 @@ final class SearchViewModel {
         case .network:
             return "İnternet bağlantısı yok."
         case .unknown:
-            return "Bilinmeyen hata."
+            return "Ürün bilgisi şu an alınamadı. Biraz sonra tekrar dene."
         }
     }
 }

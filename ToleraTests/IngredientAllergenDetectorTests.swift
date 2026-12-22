@@ -795,12 +795,13 @@ struct IngredientAllergenDetectorTests {
         #expect(!result.mayContain.contains(.crustaceans))
     }
 
-    @Test("\"iz miktarda kabuklu kuruyemiş, susam\" kabuklu deniz ürünü sayılmaz; sert kabuklu ve susam tespiti değişmez")
+    @Test("\"iz miktarda kabuklu kuruyemiş, susam\" kabuklu deniz ürünü sayılmaz; sert kabuklu artık eser miktar sayılır, susam tespiti değişmez")
     func kabukluKuruyemisIsNotCrustaceansAndDoesNotAffectOtherAllergens() {
         let result = detector.detect(in: "iz miktarda kabuklu kuruyemiş, susam")
         #expect(!result.contains.contains(.crustaceans))
         #expect(!result.mayContain.contains(.crustaceans))
         #expect(!result.contains.contains(.nuts))
+        #expect(result.mayContain.contains(.nuts))
         #expect(result.contains.contains(.sesame))
     }
 
@@ -1042,5 +1043,78 @@ struct IngredientAllergenDetectorTests {
     func normalCommaListStillSplitsReason() {
         let result = detector.detect(in: "süt, şeker")
         #expect(result.reasons[.milk] == "süt")
+    }
+
+    // MARK: - İçeriği belirtilmemiş "kuruyemiş": sert kabuklu VE yer fıstığı için her zaman eser miktar
+
+    @Test("\"...kuruyemiş izleri içerebilir\" sert kabuklu ve yer fıstığı eser miktar sayılır, gluten içerik kalır")
+    func unspecifiedNutsTraceWarningAddsNutsAndPeanutsMayContain() {
+        let result = detector.detect(in: "buğday unu, şeker, kuruyemiş izleri içerebilir")
+        #expect(result.contains == [.gluten])
+        #expect(result.mayContain.contains(.nuts))
+        #expect(result.mayContain.contains(.peanuts))
+    }
+
+    @Test("\"kabuklu kuruyemiş\" sert kabuklu ve yer fıstığı eser miktar sayılır, kabuklu deniz ürünü sayılmaz")
+    func bareKabukluKuruyemisAddsNutsAndPeanutsMayContainNotCrustaceans() {
+        let result = detector.detect(in: "kabuklu kuruyemiş")
+        #expect(result.mayContain.contains(.nuts))
+        #expect(result.mayContain.contains(.peanuts))
+        #expect(!result.contains.contains(.crustaceans))
+        #expect(!result.mayContain.contains(.crustaceans))
+    }
+
+    @Test("\"kuruyemiş içerir\" fiile bakılmaksızın sert kabuklu ve yer fıstığı eser miktar sayılır")
+    func unspecifiedNutsContainsVerbStillBecomesMayContain() {
+        let result = detector.detect(in: "kuruyemiş içerir")
+        #expect(result.mayContain.contains(.nuts))
+        #expect(result.mayContain.contains(.peanuts))
+        #expect(!result.contains.contains(.nuts))
+        #expect(!result.contains.contains(.peanuts))
+    }
+
+    @Test("\"karışık kuruyemiş (fındık, badem)\" parantezle açılmışsa genel kural devreye girmez; sadece fındık/badem içerik, yer fıstığı yok")
+    func parenthesizedNutsBreakdownOnlyCountsListedItems() {
+        let result = detector.detect(in: "karışık kuruyemiş (fındık, badem)")
+        #expect(result.contains == [.nuts])
+        #expect(!result.contains.contains(.peanuts))
+        #expect(!result.mayContain.contains(.peanuts))
+    }
+
+    @Test("\"kuru yemiş izleri\" (ayrı yazım) de sert kabuklu ve yer fıstığı eser miktar sayılır")
+    func spacedKuruYemisVariantAddsNutsAndPeanutsMayContain() {
+        let result = detector.detect(in: "kuru yemiş izleri")
+        #expect(result.mayContain.contains(.nuts))
+        #expect(result.mayContain.contains(.peanuts))
+    }
+
+    // MARK: - Kaynağı belirtilmemiş tam kelime "un": gluten için her zaman eser miktar
+
+    @Test("Tam kelime \"un\" gluten eser miktar sayılır, soya içerik etkilenmez")
+    func bareFlourWordAddsGlutenMayContain() {
+        let result = detector.detect(in: "un, şeker, bitkisel yağ, soya lesitini")
+        #expect(result.mayContain.contains(.gluten))
+        #expect(!result.contains.contains(.gluten))
+        #expect(result.contains.contains(.soybeans))
+    }
+
+    @Test("\"buğday unu, un, şeker\" içinde açıkça tespit edilen gluten içerik kalır, eser miktara düşmez")
+    func bareFlourWordDoesNotDowngradeExistingGlutenContains() {
+        let result = detector.detect(in: "buğday unu, un, şeker")
+        #expect(result.contains == [.gluten])
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("\"mısır unu, pirinç unu, şeker\" tam kelime \"un\" içermez, gluten uyarısı hiç olmaz")
+    func qualifiedFlourWordsDoNotTriggerFlourRule() {
+        let result = detector.detect(in: "mısır unu, pirinç unu, şeker")
+        #expect(!result.contains.contains(.gluten))
+        #expect(!result.mayContain.contains(.gluten))
+    }
+
+    @Test("Büyük harfli \"UN, ŞEKER\" de gluten eser miktar sayılır")
+    func uppercaseFlourWordAddsGlutenMayContain() {
+        let result = detector.detect(in: "UN, ŞEKER")
+        #expect(result.mayContain.contains(.gluten))
     }
 }

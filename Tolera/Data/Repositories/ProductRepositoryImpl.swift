@@ -39,9 +39,13 @@ final class ProductRepositoryImpl: ProductRepository {
             do {
                 let dto = try await beautyService.fetchProduct(barcode: barcode)
                 return try domainProduct(from: dto)
+            } catch let productError as ProductError {
+                throw productError
             } catch {
                 throw map(error)
             }
+        } catch let productError as ProductError {
+            throw productError
         } catch {
             throw map(error)
         }
