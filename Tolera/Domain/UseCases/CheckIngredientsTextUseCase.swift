@@ -8,15 +8,16 @@ import Foundation
 /// `Product`'a taşınır; böylece hafızadan gelen sonuçlarda da alternatif önerisi (ileride)
 /// çalışabilir. Varsayılanlar önceki davranışı korur, mevcut çağıran taraflar değişmez.
 struct CheckIngredientsTextUseCase {
-    private let checkProductUseCase: CheckProductUseCase
-    private let detector: IngredientAllergenDetector
+    private let checkAndMergeWarnings: CheckAndMergeWarningsUseCase
 
     init(
         checkProductUseCase: CheckProductUseCase = CheckProductUseCase(),
         detector: IngredientAllergenDetector = IngredientAllergenDetector()
     ) {
-        self.checkProductUseCase = checkProductUseCase
-        self.detector = detector
+        self.checkAndMergeWarnings = CheckAndMergeWarningsUseCase(
+            checkProductUseCase: checkProductUseCase,
+            detector: detector
+        )
     }
 
     /// `fullRawText` verilirse (ham, kesilmemiş OCR metni), `IngredientsSectionExtractor`'ın
@@ -51,19 +52,12 @@ struct CheckIngredientsTextUseCase {
             categories: categories,
             type: .food
         )
-        let result = checkProductUseCase.execute(
+        let mergedResult = checkAndMergeWarnings.execute(
             product: product,
             userAllergens: userAllergens,
             customTerms: customTerms,
-            strictAllergens: strictAllergens
-        )
-
-        let warningDetection = fullRawText.map(detector.detectWarningSentences)
-        let mergedResult = WarningSentenceAllergenMerger.merge(
-            result: result,
-            warningDetection: warningDetection,
-            userAllergens: userAllergens,
-            strictAllergens: strictAllergens
+            strictAllergens: strictAllergens,
+            rawTextForWarnings: fullRawText
         )
 
         return MissingIngredientsHeadingRule.apply(to: mergedResult, headingFound: headingFound)

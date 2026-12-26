@@ -4,15 +4,16 @@ import Foundation
 /// tarama anındaki sonuçtur; profil o zamandan beri değişmiş olabileceğinden geçmiş
 /// ekranında bir kayda dokunulduğunda bu use case çağrılır.
 struct RecheckScanHistoryEntryUseCase {
-    private let checkProductUseCase: CheckProductUseCase
-    private let detector: IngredientAllergenDetector
+    private let checkAndMergeWarnings: CheckAndMergeWarningsUseCase
 
     init(
         checkProductUseCase: CheckProductUseCase = CheckProductUseCase(),
         detector: IngredientAllergenDetector = IngredientAllergenDetector()
     ) {
-        self.checkProductUseCase = checkProductUseCase
-        self.detector = detector
+        self.checkAndMergeWarnings = CheckAndMergeWarningsUseCase(
+            checkProductUseCase: checkProductUseCase,
+            detector: detector
+        )
     }
 
     func execute(
@@ -33,22 +34,15 @@ struct RecheckScanHistoryEntryUseCase {
             type: entry.type
         )
 
-        let result = checkProductUseCase.execute(
-            product: product,
-            userAllergens: userAllergens,
-            customTerms: customTerms,
-            strictAllergens: strictAllergens
-        )
-
         // `entry.rawText` varsa (OCR kaynaklı kayıt), başlık/besin tablosu penceresinin
         // dışında kalan alerjen uyarıları yeniden taranır — yoksa ilk taramada yakalanan
         // bir uyarı, geçmişten yeniden hesaplarken kaçırılabilir.
-        let warningDetection = entry.rawText.map(detector.detectWarningSentences)
-        let mergedResult = WarningSentenceAllergenMerger.merge(
-            result: result,
-            warningDetection: warningDetection,
+        let mergedResult = checkAndMergeWarnings.execute(
+            product: product,
             userAllergens: userAllergens,
-            strictAllergens: strictAllergens
+            customTerms: customTerms,
+            strictAllergens: strictAllergens,
+            rawTextForWarnings: entry.rawText
         )
 
         switch entry.source {

@@ -9,16 +9,9 @@ import Foundation
 /// gibi `map(_:)`'ten geçip `.unknown` olmalı.
 @Suite(.serialized)
 struct ProductRepositoryImplErrorMappingTests {
-    private func makeStubSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        return URLSession(configuration: configuration)
-    }
-
     @Test("Adı (hem genel hem tr) eksik ama içindekileri dolu OFF ürünü .notFound fırlatır, .unknown değil")
     func namelessProductWithIngredientsThrowsNotFoundNotUnknown() async throws {
-        let session = makeStubSession()
-        StubURLProtocol.responder = { request in
+        let session = StubURLProtocol.makeSession { request in
             guard let url = request.url else { return (404, Data()) }
             if url.host == "world.openfoodfacts.org" {
                 let json = """
@@ -42,8 +35,7 @@ struct ProductRepositoryImplErrorMappingTests {
 
     @Test("Sunucu hatası (503) eskisi gibi .unknown kalır")
     func serverErrorStillMapsToUnknown() async throws {
-        let session = makeStubSession()
-        StubURLProtocol.responder = { request in
+        let session = StubURLProtocol.makeSession { request in
             guard let url = request.url else { return (404, Data()) }
             if url.host == "world.openfoodfacts.org" {
                 return (503, Data())

@@ -3,19 +3,53 @@ import Foundation
 @testable import Tolera
 
 /// Gerçek ağ isteklerinin yerine geçen basit bir `URLProtocol` sahtesi: istenen URL'in host'una
-/// göre (search-a-licious ya da ürün detayı) önceden tanımlı JSON döndürür. Sadece bu dosyadaki
-/// testler için kullanılır; `URLSessionConfiguration.protocolClasses` ile devreye alınır.
+/// göre (search-a-licious ya da ürün detayı) önceden tanımlı JSON döndürür. Bu dosyadaki VE
+/// `ProductRepositoryImplErrorMappingTests`'teki testler için kullanılır.
+///
+/// Responder, TEK bir paylaşılan statik değişken yerine her oturuma özel bir token altında
+/// kaydedilir (`makeSession(responder:)`), çünkü Swift Testing farklı `@Suite`'leri PARALEL
+/// çalıştırabiliyor — tek bir paylaşılan `responder` değişkeni olsaydı, bu iki test suite'i
+/// (ikisi de bu sınıfı kullanıyor) aynı anda çalıştığında biri diğerinin responder'ını
+/// ezebilir, bu da aralıklı (flaky) test başarısızlıklarına yol açardı (gözlemlendi).
 final class StubURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var responder: ((URLRequest) -> (Int, Data))?
+    private static let tokenHeaderField = "X-Stub-Token"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var responders: [String: (URLRequest) -> (Int, Data)] = [:]
+
+    /// Verilen responder'ı benzersiz bir token altında kaydeder ve bu token'ı
+    /// `httpAdditionalHeaders` ile HER isteğe otomatik ekleyen bir `URLSession` döner.
+    /// Böylece her test kendi responder'ını görür, başka bir testinkini asla ezmez/görmez.
+    static func makeSession(responder: @escaping (URLRequest) -> (Int, Data)) -> URLSession {
+        let token = UUID().uuidString
+        lock.lock()
+        responders[token] = responder
+        lock.unlock()
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        configuration.httpAdditionalHeaders = [tokenHeaderField: token]
+        return URLSession(configuration: configuration)
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let responder = Self.responder, let url = request.url else {
+        guard let url = request.url,
+              let token = request.value(forHTTPHeaderField: Self.tokenHeaderField) else {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
+
+        Self.lock.lock()
+        let responder = Self.responders[token]
+        Self.lock.unlock()
+
+        guard let responder else {
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+
         let (statusCode, data) = responder(request)
         let response = HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -33,16 +67,9 @@ final class StubURLProtocol: URLProtocol {
 /// `CheckProductUseCase` tarafından elenip önerilmemeli.
 @Suite(.serialized)
 struct ProductRepositoryImplPreFilterTests {
-    private func makeStubSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        return URLSession(configuration: configuration)
-    }
-
     @Test("Ön elemeyi geçen (arama metninde alerjen yok) ama detayda kullanıcı alerjeni çıkan aday önerilmez")
     func survivesPreFilterButUnsafeInDetailIsNotRecommended() async throws {
-        let session = makeStubSession()
-        StubURLProtocol.responder = { request in
+        let session = StubURLProtocol.makeSession { request in
             guard let url = request.url else { return (404, Data()) }
 
             if url.host == "search.openfoodfacts.org" {
