@@ -101,7 +101,7 @@ final class IngredientsScanViewModel {
         let textToAnalyze = isShowingFullText ? fullRecognizedText : extractedText
         let userAllergens = profileRepository.loadAllergens()
         let customTerms = profileRepository.loadCustomTerms()
-        let strictAllergens = userAllergens.filter { profileRepository.severity(for: $0) == .strict }
+        let strictAllergens = profileRepository.strictAllergens(from: userAllergens)
         // `fullRecognizedText` (ham OCR metni) her zaman taranır — kullanıcı sadece
         // ayıklanmış metni (extractedText) düzenlese bile, başlık/besin tablosu dışında
         // kalan alerjen uyarıları kaçırılmasın.

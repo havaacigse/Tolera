@@ -22,3 +22,12 @@ protocol UserProfileRepository {
     /// Alerjenler, özel terimler, isim ve onboarding bayrağını siler ("Tüm verilerimi sil").
     func resetAll()
 }
+
+extension UserProfileRepository {
+    /// Verilen alerjenlerden, kullanıcının "ciddi alerji" (strict) işaretlediklerini döner.
+    /// `AllergenMatchStatusResolver.resolve(strictAllergens:)`'e geçilip unsafe/caution
+    /// ayrımını belirler.
+    func strictAllergens(from allergens: Set<Allergen>) -> Set<Allergen> {
+        allergens.filter { severity(for: $0) == .strict }
+    }
+}

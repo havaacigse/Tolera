@@ -257,10 +257,8 @@ final class SearchViewModel {
         )
     }
 
-    /// Verilen alerjenlerden profilde "ciddi alerji" (strict) işaretli olanlar — eser miktar
-    /// (mayContain) bile bu alerjenler için `.unsafe` sayılır (bkz. `AllergenMatchStatusResolver`).
     private func strictAllergens(from allergens: Set<Allergen>) -> Set<Allergen> {
-        allergens.filter { profileRepository.severity(for: $0) == .strict }
+        profileRepository.strictAllergens(from: allergens)
     }
 
     /// "Yeniden fotoğrafla" ile hafızadaki metin güncellendiğinde çağrılır (bkz.

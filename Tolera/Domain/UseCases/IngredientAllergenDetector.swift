@@ -42,12 +42,6 @@ struct IngredientAllergenDetector {
     /// kadar — bkz. `applyExceptionsAndSpecialPhrases`.
     private static let coconutInflectedFormRegex = try? NSRegularExpression(pattern: "\\bhindistan\\s+ceviz\\p{L}*")
 
-    private static func removingCoconutInflectedForm(from text: String) -> String {
-        guard let regex = coconutInflectedFormRegex else { return text }
-        let range = NSRange(text.startIndex..., in: text)
-        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
-    }
-
     /// "kekik" (kekik baharatı) kökü + ardından gelen (varsa) Türkçe ek harfleri, kelimenin
     /// sonuna kadar — bkz. `applyExceptionsAndSpecialPhrases`. "[kğ]" ikisi de aranır çünkü
     /// ünlüyle başlayan ek geldiğinde Türkçe ünsüz yumuşaması oluşur ("kekik" + "i" → "kekiği",
@@ -56,8 +50,10 @@ struct IngredientAllergenDetector {
     /// tek başına "kek"/"keki"/"kekli" gluten anahtar kelimesi olarak kalmaya devam eder.
     private static let kekikInflectedFormRegex = try? NSRegularExpression(pattern: "\\bkeki[kğ]\\p{L}*")
 
-    private static func removingKekikInflectedForm(from text: String) -> String {
-        guard let regex = kekikInflectedFormRegex else { return text }
+    /// Verilen regex'in eşleştiği her yeri boşlukla değiştirir (yoksa metni olduğu gibi
+    /// döndürür). `coconutInflectedFormRegex`/`kekikInflectedFormRegex` için ortak gövde.
+    private static func removingInflectedForm(from text: String, using regex: NSRegularExpression?) -> String {
+        guard let regex else { return text }
         let range = NSRange(text.startIndex..., in: text)
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
     }
@@ -273,12 +269,12 @@ struct IngredientAllergenDetector {
         // eklendi). "hindistan ceviz" kökünden sonra gelen TÜM harfler (Türkçe ek, kelimenin
         // sonuna kadar) tek seferde silinir; tek başına ya da başka bir kelimedeki "ceviz"
         // ("cevizli" gibi) bundan ASLA etkilenmez çünkü "hindistan" öneki aranır.
-        normalized = Self.removingCoconutInflectedForm(from: normalized)
+        normalized = Self.removingInflectedForm(from: normalized, using: Self.coconutInflectedFormRegex)
 
         // "kekik" (baharat) istisnası çekimli hallerde de uygulanmalı ("kekiği" gibi) — aksi
         // halde "kek" (gluten) anahtar kelimesi bu çekimli hallerde yanlışlıkla eşleşirdi
-        // (gerçek bir yanlış alarmdan sonra eklendi). Bkz. `removingKekikInflectedForm`.
-        normalized = Self.removingKekikInflectedForm(from: normalized)
+        // (gerçek bir yanlış alarmdan sonra eklendi). Bkz. `kekikInflectedFormRegex`.
+        normalized = Self.removingInflectedForm(from: normalized, using: Self.kekikInflectedFormRegex)
 
         // "Laktozsuz" kelimesinin KENDİSİ silinir; metnin geri kalanı (ör. "laktozsuz
         // süt"teki "süt") aşağıdaki normal anahtar kelime taramasından değişmeden geçer.

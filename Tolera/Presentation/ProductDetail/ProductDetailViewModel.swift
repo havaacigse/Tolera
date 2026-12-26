@@ -14,7 +14,7 @@ final class ProductDetailViewModel {
     ) {
         let userAllergens = profileRepository.loadAllergens()
         let customTerms = profileRepository.loadCustomTerms()
-        let strictAllergens = userAllergens.filter { profileRepository.severity(for: $0) == .strict }
+        let strictAllergens = profileRepository.strictAllergens(from: userAllergens)
         result = checkProductUseCase.execute(
             product: product,
             userAllergens: userAllergens,
